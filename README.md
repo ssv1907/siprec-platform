@@ -1,4 +1,4 @@
-# SIPREC AI Platform for Record
+# SIPREC Artificial Intelligence Platform for Recording Phones in Built-In Bridge Mode
 
 ## Record, AI Identify, Transcribe, Summarize, On-Premise and External
 
