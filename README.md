@@ -41,9 +41,8 @@
 
 ---
 ### 4. Screenshots
-
-Coming soon
-
+<img width="1696" height="901" alt="1out" src="https://github.com/user-attachments/assets/e3f8279f-2bf5-47a7-8685-0afd3f8b2199" />
+<img width="1709" height="828" alt="2out" src="https://github.com/user-attachments/assets/5ec06812-186a-4eb4-8cae-bc25df569065" />
 ## Architecture Overview
 
 ```mermaid
