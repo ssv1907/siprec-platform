@@ -38,12 +38,13 @@
 - **Immutable Security Audit Log**: Tracks configuration changes, user role updates, and biometric operations.
 - **Live Service Health Monitor & Daily Digest**: Built-in `systemd` journald error aggregator (`siprec-frontend`) plus automated morning HTML health & benchmark email reports (`mailsender/`).
 - **Multi-Language Interface (`EN` / `RU` / `ES` + LLM Generator)**: Instant UI language switching and one-click generation of new UI translation dictionaries via the local LLM.
-
 ---
 ### 4. Screenshots
 <img width="1696" height="901" alt="1out" src="https://github.com/user-attachments/assets/e3f8279f-2bf5-47a7-8685-0afd3f8b2199" />
 <img width="1709" height="828" alt="2out" src="https://github.com/user-attachments/assets/5ec06812-186a-4eb4-8cae-bc25df569065" />
-## Architecture Overview
+
+---
+### Architecture Overview
 
 ```mermaid
 flowchart LR
@@ -66,7 +67,7 @@ flowchart LR
 
 ---
 
-## Repository Clone & Initial Setup
+### Repository Clone & Initial Setup
 
 > **Note:** Prerequisite installation (PostgreSQL 18 + `pgvector`, FreeSWITCH, Drachtio, `whisper.cpp`, `llama.cpp`, `systemd` units, and Cisco UCM 15 SIPREC configuration) is covered step-by-step in **[DEPLOYMENT.md](DEPLOYMENT.md)**.
 
@@ -100,7 +101,7 @@ flowchart LR
 
 ---
 
-## Project Structure
+### Project Structure
 
 ```text
 ├── backend/
@@ -129,7 +130,7 @@ flowchart LR
 
 ---
 
-## Documentation & License
+### Documentation & License
 
 - **API & Architecture Reference**: Auto-generated TypeDoc portal at **[ssv1907.github.io/siprec-platform](https://github.io)**.
 - **Production Deployment**: Step-by-step Linux & Cisco UCM setup in **[DEPLOYMENT.md](DEPLOYMENT.md)**.
