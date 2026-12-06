@@ -339,8 +339,8 @@ cat <<'EOF' > /etc/drachtio.conf.xml
       <contact>sips:0.0.0.0:5061;transport=tls</contact>
     </contacts>
     <tls>
-      <key-file>/etc/ssl/private/rgm-s-phoneup.key</key-file>
-      <cert-file>/etc/ssl/certs/rgm-s-phoneup.crt</cert-file>
+      <key-file>/etc/ssl/private/server.key</key-file>
+      <cert-file>/etc/ssl/certs/server.crt</cert-file>
       <chain-file>/etc/ssl/certs/ca-certificates.crt</chain-file>
     </tls>
     <spammers action="reject" tcp-keepalive="60" />
@@ -364,9 +364,9 @@ EOF
 #     update-ca-certificates
 # For internal-only use, a self-signed pair works:
 #   openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
-#     -keyout /etc/ssl/private/rgm-s-phoneup.key \
-#     -out /etc/ssl/certs/rgm-s-phoneup.crt \
-#     -subj "/CN=rgm-s-phoneup"
+#     -keyout /etc/ssl/private/server.key \
+#     -out /etc/ssl/certs/server.crt \
+#     -subj "/CN=server"
 # CUCM must trust this certificate, otherwise the TLS handshake on 5061 will fail.
 ```
 
