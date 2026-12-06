@@ -332,7 +332,7 @@ cat <<'EOF' > /etc/drachtio.conf.xml
 <!-- /etc/drachtio.conf.xml -->
 <drachtio>
   <!-- Admin control channel: localhost only. -->
-  <admin port="9022" secret="CHANGE_ME">127.0.0.1</admin>
+  <admin port="9022" secret="cymru">127.0.0.1</admin>
   <sip>
     <contacts>
       <contact>sip:0.0.0.0:5060;transport=udp,tcp</contact>
