@@ -16,7 +16,7 @@
 
 ### 1. Real-Time SIPREC & Conference Ingestion
 
-- **RFC 7866 SIPREC Bridge**: Terminates SIPREC `INVITE` sessions via **Drachtio SIP Server** and records dual-channel (`near_end` / `far_end`) RTP streams via **FreeSWITCH**.
+- **RFC 7866 SIPREC Bridge**: Terminates SIPREC `INVITE` sessions via **Drachtio SIP Server** and records dual-channel (`near_end` / `far_end`) RTP/RTPS streams via **FreeSWITCH**.
 - **CUCM & CMS Metadata Parsing**: Extracts participant identities, directory numbers, and device names, and synchronizes live participant rosters with **Cisco Meeting Server (CMS)** conferences.
 - **Live Call Monitor (SSE)**: Real-time dashboard with live call duration timers, speaker recognition badges, and dynamic viewport-based pagination.
 
