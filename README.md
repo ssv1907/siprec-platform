@@ -2,10 +2,12 @@
 
 ## Record, AI Identify, Transcribe, Summarize, On-Premise and External
 
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache_2.0-blue?style=for-the-badge)](LICENSE) [![Node.js](https://img.shields.io/badge/Node.js-v26-brightgreen?style=for-the-badge&logo=node.js&logoColor=white)](https://nodejs.org) [![FFmpeg](https://img.shields.io/badge/FFmpeg-v6.1-blue?style=for-the-badge&logo=ffmpeg&logoColor=white)](https://ffmpeg.org) [![Whisper.cpp](https://img.shields.io/badge/Whisper.cpp-black?style=for-the-badge)](https://github.com/ggerganov/whisper.cpp) [![Llama.cpp](https://img.shields.io/badge/Llama.cpp-black?style=for-the-badge)](https://github.com/ggerganov/llama.cpp) [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-316192?style=for-the-badge&logo=postgresql&logoColor=white)](https://www.postgresql.org/) [![API Docs](https://shields.io)](https://github.io)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache_2.0-blue?style=for-the-badge)](LICENSE) [![Node.js](https://img.shields.io/badge/Node.js-v26-brightgreen?style=for-the-badge&logo=node.js&logoColor=white)](https://nodejs.org) [![FFmpeg](https://img.shields.io/badge/FFmpeg-v6.1-blue?style=for-the-badge&logo=ffmpeg&logoColor=white)](https://ffmpeg.org) [![Whisper.cpp](https://img.shields.io/badge/Whisper.cpp-black?style=for-the-badge)](https://github.com/ggerganov/whisper.cpp) [![Llama.cpp](https://img.shields.io/badge/Llama.cpp-black?style=for-the-badge)](https://github.com/ggerganov/llama.cpp) [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-316192?style=for-the-badge&logo=postgresql&logoColor=white)](https://www.postgresql.org/) [![API Docs](https://img.shields.io/badge/API-Docs-blue?style=for-the-badge)](https://ssv1907.github.io/siprec-platform/)
 
 **Enterprise On-Premise Speech Analytics, Voice Biometrics & Call Recording Platform (RFC 7866) as Encrypted vs Non-Encrypted Phone Profiles**
-
+> [!CAUTION]
+> **The first LDAP user who logs into the application automatically becomes an administrator.**
+> 
 **SIPREC AI** is a self-hosted, enterprise-grade call recording and speech intelligence platform built for **Cisco Unified Communications Manager (CUCM 15 SU3 tested)** and **Cisco Meeting Server (CMS 3.13 tested)** as Conference Bridge. It captures real-time SIPREC (RFC 7866) media streams **RTP/SRTP**, performs local neural speaker diarization and biometric speaker identification, transcribes conversations with Whisper, and generates structured meeting protocols using a local or external LLM — with zero cloud dependencies with the ability to flexibly output calls that are in line for the AI pipeline to the **corporate GPU ASR service**.
 
 ---
