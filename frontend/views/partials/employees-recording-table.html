@@ -1,0 +1,56 @@
+<!-- frontend/views/partials/employees-recording-table.html -->
+<!-- Copyright 2026 Sergey Sergeev -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+<!--
+  Vue 3 x-template partial (`#tpl-employees-recording-table`) for `EmployeesRecordingTable` (`employeesRecordingTable.js`).
+  Table container for the CUCM Line Recording management view (`/employees`):
+  - Sortable table headers (`fullName`, `department`, `recordingProfile`, `recordingStatus`) emitting `sort(columnKey)`.
+  - Admin-only master select-all checkbox in the first column (`toggle-select-all`).
+  - Table body rendering `<employees-recording-row>` items with multi-endpoint selection forwarding.
+  - Empty / loading state row (`colspan="6"` for admins, `"5"` for supervisors).
+  - Bottom `<table-pagination>` component forwarding `prev-page`, `next-page`, and `go-to-page`.
+-->
+<div class="rounded-2xl bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm shadow-sm border border-slate-200/80 dark:border-slate-800 overflow-hidden transition-colors duration-200">
+  <div class="overflow-x-auto">
+    <table class="w-full divide-y divide-slate-200/80 dark:divide-slate-800 text-xs text-left">
+      <!-- Table column headers with admin select-all checkbox and clickable sort columns -->
+      <thead class="bg-slate-50/80 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 font-semibold text-[11px] uppercase tracking-wider select-none">
+        <tr>
+          <!-- Master checkbox selecting all visible lines on the current page (admin-only) -->
+          <th v-if="isAdmin" class="px-3 py-2.5 w-9">
+            <input type="checkbox" :checked="isAllSelected" @change="$emit('toggle-select-all', $event.target.checked)" class="rounded border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-blue-600 focus:ring-blue-500/30 cursor-pointer" :title="$t('Select all active on page')" />
+          </th>
+          <th @click="$emit('sort', 'fullName')" class="px-3 py-2.5 w-[18%] cursor-pointer hover:text-blue-600 dark:hover:text-blue-400 whitespace-nowrap transition-colors">{{ $t('Employee') }} {{ sortIndicator('fullName') }}</th>
+          <th @click="$emit('sort', 'department')" class="px-3 py-2.5 w-[20%] cursor-pointer hover:text-blue-600 dark:hover:text-blue-400 whitespace-nowrap transition-colors">{{ $t('Department / Title') }} {{ sortIndicator('department') }}</th>
+          <th class="px-3 py-2.5 whitespace-nowrap">{{ $t('CUCM Lines & Devices') }}</th>
+          <th @click="$emit('sort', 'recordingProfile')" class="px-3 py-2.5 w-56 cursor-pointer hover:text-blue-600 dark:hover:text-blue-400 whitespace-nowrap transition-colors">Recording Profile {{ sortIndicator('recordingProfile') }}</th>
+          <th @click="$emit('sort', 'recordingStatus')" class="px-3 py-2.5 w-40 cursor-pointer hover:text-blue-600 dark:hover:text-blue-400 whitespace-nowrap transition-colors">{{ $t('Recording Status') }} {{ sortIndicator('recordingStatus') }}</th>
+        </tr>
+      </thead>
+
+      <!-- Employee recording rows (`<employees-recording-row>` child component) -->
+      <tbody v-if="employees.length > 0" class="divide-y divide-slate-200/80 dark:divide-slate-800">
+        <employees-recording-row
+          v-for="emp in employees"
+          :key="emp.id"
+          :emp="emp"
+          :selected-endpoint-ids="selectedEndpointIds"
+          :is-admin="isAdmin"
+          @toggle-select-employee="(e, c) => $emit('toggle-select-employee', e, c)"
+          @toggle-select-endpoint="(id, c) => $emit('toggle-select-endpoint', id, c)"
+        ></employees-recording-row>
+      </tbody>
+
+      <!-- Empty / loading placeholder row -->
+      <tbody v-else>
+        <tr>
+          <td :colspan="isAdmin ? 6 : 5" class="px-4 py-10 text-center text-xs text-slate-500 dark:text-slate-400">{{ loading ? $t('Loading employees directory...') : $t('No employees found for selected filters.') }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Windowed pagination footer (`TablePagination` from uiPrimitives.js) -->
+  <table-pagination :total="total" :limit="limit" :offset="offset" :current-count="employees.length" :loading="loading" @prev-page="$emit('prev-page')" @next-page="$emit('next-page')" @go-to-page="$emit('go-to-page', $event)"></table-pagination>
+</div>

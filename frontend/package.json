@@ -1,0 +1,15 @@
+{
+  "name": "siprec-platform-frontend",
+  "version": "3.0.0-beta",
+  "private": true,
+  "type": "module",
+  "description": "Web UI (Express + Eta + Vue 3 ESM + Tailwind CDN) for SIPREC AI Platform",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "dependencies": {
+    "eta": "^3.5.0",
+    "express": "^5.1.0"
+  }
+}

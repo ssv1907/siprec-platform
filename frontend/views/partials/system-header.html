@@ -1,0 +1,29 @@
+<!-- frontend/views/partials/system-header.html -->
+<!-- Copyright 2026 Sergey Sergeev -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+<!--
+  Vue 3 x-template partial (`#tpl-system-header`) for `SystemHeader` (`SystemHeader.js`).
+  Sticky global top navigation bar (`sticky top-0 z-30`) rendered for all authenticated users.
+  Composes four Eta sub-partials:
+  1. `header-nav.html`: Left-side management dropdown menu (`Menu`) and desktop route pills (`/active`, `/archive`).
+  2. `header-health.html`: Center desktop subsystem telemetry pills (`DB`, `SIPREC`, `Whisper`, `LLM`).
+  3. `header-user.html`: Right-side UI language selector, light/dark theme toggle, and user profile/logout menu.
+  4. `header-mobile-nav.html`: Secondary horizontally scrollable navigation bar on mobile (`< md`) viewports.
+-->
+<header class="bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm border-b border-slate-200/80 dark:border-slate-800 shadow-sm sticky top-0 z-30 transition-colors duration-200">
+  <!-- Main single-row desktop/tablet bar (`h-14`) -->
+  <div class="w-full max-w-[1920px] mx-auto px-4 lg:px-6 h-14 flex items-center justify-between gap-3 flex-nowrap">
+    <!-- Left: Management dropdown + Active/Archive desktop pills -->
+    <%~ include('./header-nav.html') %>
+
+    <!-- Center: Live backend service status pills (hidden below `lg`) -->
+    <%~ include('./header-health.html') %>
+
+    <!-- Right: Locale switcher, theme switcher, and user sign-out menu -->
+    <%~ include('./header-user.html') %>
+  </div>
+
+  <!-- Mobile secondary navigation strip (visible only below `md`) -->
+  <%~ include('./header-mobile-nav.html') %>
+</header>

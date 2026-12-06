@@ -1,0 +1,11 @@
+{
+  "name": "siprec-ai-daily-mailsender",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "description": "Автономный ежедневный почтовый дайджест состояния SIPREC AI Platform (ESM)",
+  "dependencies": {
+    "nodemailer": "^6.10.0",
+    "pg": "^8.13.1"
+  }
+}

@@ -1,0 +1,38 @@
+<!-- frontend/views/partials/header-mobile-nav.html -->
+<!-- Copyright 2026 Sergey Sergeev -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+<!--
+  Eta sub-partial included inside `system-header.html` (mobile secondary navigation bar).
+  Binds directly to `health` (`healthStore` polled every 15s) in `SystemHeader` (`SystemHeader.js`):
+  - Visible only on screens narrower than `md` (`md:hidden`) as a horizontally scrollable pill strip.
+  - Link 1 (`/active`): Highlights in pulsing rose with live call count when `health.activeCalls > 0`.
+  - Link 2 (`/archive`): Highlights in pulsing amber with pending AI queue count when `health.queuePending > 0`.
+-->
+<nav class="md:hidden px-4 pb-2 flex items-center gap-1.5 overflow-x-auto border-t border-slate-200/60 dark:border-slate-800/60 pt-2">
+  <!-- Mobile link to Live Active Calls (`/active`); turns rose with live counter when calls are active -->
+  <router-link
+    to="/active"
+    :active-class="health.activeCalls > 0 ? 'bg-rose-600 text-white shadow-sm' : 'bg-blue-600 text-white shadow-sm'"
+    :class="health.activeCalls > 0
+      ? 'bg-rose-600 text-white shadow-sm font-semibold'
+      : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium'"
+    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs whitespace-nowrap transition-colors"
+  >
+    <span v-if="health.activeCalls > 0" class="w-1.5 h-1.5 rounded-full bg-white animate-pulse shrink-0"></span>
+    <span>{{ $t('Active Calls') }}<template v-if="health.activeCalls > 0"> ({{ health.activeCalls }})</template></span>
+  </router-link>
+
+  <!-- Mobile link to Call Archive (`/archive`); turns amber with pending job counter when AI queue is busy -->
+  <router-link
+    to="/archive"
+    :active-class="health.queuePending > 0 ? 'bg-amber-500 text-white shadow-sm' : 'bg-blue-600 text-white shadow-sm'"
+    :class="health.queuePending > 0
+      ? 'bg-amber-50/90 dark:bg-amber-950/60 border border-amber-300/80 dark:border-amber-700/70 text-amber-800 dark:text-amber-300 font-semibold'
+      : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium'"
+    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs whitespace-nowrap transition-colors"
+  >
+    <span v-if="health.queuePending > 0" class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse shrink-0"></span>
+    <span>{{ $t('Call Archive') }}<template v-if="health.queuePending > 0"> ({{ health.queuePending }})</template></span>
+  </router-link>
+</nav>

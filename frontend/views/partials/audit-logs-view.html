@@ -1,0 +1,33 @@
+<!-- frontend/views/partials/audit-logs-view.html -->
+<!-- Copyright 2026 Sergey Sergeev -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+<!--
+  Vue 3 x-template partial (`#tpl-audit-logs-view`) for `AuditLogsView` (`auditLogsView.js`, `/admin/audit` route).
+  Page container wrapping the Security Audit Log workspace:
+  1. Top page header with section title/subtitle and a `<router-link>` button returning to `/admin`.
+  2. Dismissible `<alert-banner>` bound to `errorMessage` for API loading failures.
+  3. `<audit-logs-box>` child component receiving paginated entries (`auditLogs`), search query (`v-model:search`),
+     and pagination callbacks (`prevAuditPage`, `nextAuditPage`, `goToAuditPage`).
+-->
+<div class="w-full max-w-[1800px] mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-5">
+  <!-- Top header bar: page title + back-to-admin navigation link -->
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h2 class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">{{ $t('Security Audit Log') }}</h2>
+      <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{{ $t('History of logins, role assignments, supervisor bindings and AI setting changes') }}</p>
+    </div>
+
+    <!-- Client-side navigation button returning to the main Administration screen (`/admin`) -->
+    <router-link to="/admin" class="h-9 inline-flex items-center gap-1.5 rounded-xl border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors shadow-sm">
+      <span>←</span>
+      <span>{{ $t('Back to Administration') }}</span>
+    </router-link>
+  </div>
+
+  <!-- Dismissible API error callout -->
+  <alert-banner :message="errorMessage" @close="errorMessage = ''"></alert-banner>
+
+  <!-- Main audit log table card (`AuditLogsBox` component) -->
+  <audit-logs-box :logs="auditLogs" :total="auditTotal" :limit="auditLimit" :offset="auditOffset" v-model:search="auditSearch" :loading="auditLoading" @prev-page="prevAuditPage" @next-page="nextAuditPage" @go-to-page="goToAuditPage"></audit-logs-box>
+</div>

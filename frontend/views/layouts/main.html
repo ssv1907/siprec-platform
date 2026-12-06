@@ -1,0 +1,137 @@
+<!-- frontend/views/layouts/main.html -->
+<!-- Copyright 2026 Sergey Sergeev -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+<!--
+  Master Eta HTML layout (`frontend/views/layouts/main.html`) served for all SPA routes.
+  Responsibilities:
+  1. Injects shared <head> metadata, stylesheets, Tailwind config, and importmap (`partials/head.html`).
+  2. Mounts the root Vue 3 application container (`#app`), hiding uncompiled template syntax via `v-cloak`.
+  3. Renders the top navigation bar (`<system-header>`) and footer only when `auth.isAuthenticated` is true.
+  4. Embeds all Vue component templates as `<script type="text/x-template">` blocks so components
+     can reference them by `#tpl-*` IDs without a separate build/bundler step.
+-->
+<!doctype html>
+<html lang="en" class="h-full">
+  <head>
+    <!-- Common <meta>, title, Tailwind CDN/theme bootstrap, and ESM importmap -->
+    <%~ include('../partials/head.html', it) %>
+  </head>
+  <body class="min-h-screen flex flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased selection:bg-blue-500 selection:text-white transition-colors duration-200">
+    <!-- Root Vue 3 mount point (`app.mount('#app')` in public/js/app.js) -->
+    <div id="app" v-cloak class="min-h-screen flex flex-col flex-1">
+      <!-- Top navigation bar (hidden on /login when user is not authenticated) -->
+      <system-header v-if="auth.isAuthenticated"></system-header>
+
+      <!-- Active page outlet controlled by vue-router (/active, /archive, /employees, /biometrics, /admin, /login) -->
+      <main class="flex-1 w-full">
+        <router-view></router-view>
+      </main>
+
+      <!-- Sticky bottom copyright & version footer (visible only to authenticated users) -->
+      <footer v-if="auth.isAuthenticated" class="mt-auto border-t border-slate-200/80 dark:border-slate-800/80 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm transition-colors duration-200">
+        <div class="w-full max-w-[1800px] mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+          <div>&copy; <%= new Date().getFullYear() %> {{ $t('All rights reserved. Development & Architecture: Sergey Sergeev') }}</div>
+          <div class="flex items-center gap-3">
+            <span class="font-mono">v<%= it.appVersion %></span>
+          </div>
+        </div>
+      </footer>
+    </div>
+
+    <!-- =====================================================================
+         Preloaded Vue 3 x-template partials (rendered server-side via Eta)
+         Each <script type="text/x-template"> is referenced by `template: '#tpl-...'`
+         ===================================================================== -->
+
+    <!-- Global navigation header & user/language/theme menu -->
+    <script type="text/x-template" id="tpl-system-header">
+      <%~ include('../partials/system-header.html', it) %>
+    </script>
+
+    <!-- Sign-in page (/login) -->
+    <script type="text/x-template" id="tpl-login-view">
+      <%~ include('../partials/login-view.html', it) %>
+    </script>
+
+    <!-- Live active calls dashboard (/active) and single call table row -->
+    <script type="text/x-template" id="tpl-active-call-row">
+      <%~ include('../partials/active-call-row.html', it) %>
+    </script>
+
+    <script type="text/x-template" id="tpl-active-calls-view">
+      <%~ include('../partials/active-calls-view.html', it) %>
+    </script>
+
+    <!-- Completed/processing calls archive (/archive), row item, and transcript/audio modal -->
+    <script type="text/x-template" id="tpl-archive-call-row">
+      <%~ include('../partials/archive-call-row.html', it) %>
+    </script>
+
+    <script type="text/x-template" id="tpl-call-details-modal">
+      <%~ include('../partials/call-details-modal.html', it) %>
+    </script>
+
+    <script type="text/x-template" id="tpl-archive-calls-view">
+      <%~ include('../partials/archive-calls-view.html', it) %>
+    </script>
+
+    <!-- Voice biometrics & CUCM Rolling Enrollment (/biometrics) sub-components -->
+    <script type="text/x-template" id="tpl-auto-enrollment-panel">
+      <%~ include('../partials/auto-enrollment-panel.html', it) %>
+    </script>
+
+    <script type="text/x-template" id="tpl-voiceprint-duplicates-box">
+      <%~ include('../partials/voiceprint-duplicates-box.html', it) %>
+    </script>
+
+    <script type="text/x-template" id="tpl-employees-table">
+      <%~ include('../partials/employees-table.html', it) %>
+    </script>
+
+    <!-- Employee CUCM line recording management (/employees) table, row, and device badges -->
+    <script type="text/x-template" id="tpl-employees-recording-row">
+      <%~ include('../partials/employees-recording-row.html', it) %>
+    </script>
+
+    <script type="text/x-template" id="tpl-employees-recording-table">
+      <%~ include('../partials/employees-recording-table.html', it) %>
+    </script>
+
+    <script type="text/x-template" id="tpl-employee-endpoint-badges">
+      <%~ include('../partials/employee-endpoint-badges.html', it) %>
+    </script>
+
+    <script type="text/x-template" id="tpl-employees-view">
+      <%~ include('../partials/employees-view.html', it) %>
+    </script>
+
+    <script type="text/x-template" id="tpl-biometrics-view">
+      <%~ include('../partials/biometrics-view.html', it) %>
+    </script>
+
+    <!-- Administration (/admin), RBAC user hierarchy box, audit log (/admin/audit), and system logs (/admin/logs) -->
+    <script type="text/x-template" id="tpl-users-management-box">
+      <%~ include('../partials/users-management-box.html', it) %>
+    </script>
+
+    <script type="text/x-template" id="tpl-audit-logs-box">
+      <%~ include('../partials/audit-logs-box.html', it) %>
+    </script>
+
+    <script type="text/x-template" id="tpl-audit-logs-view">
+      <%~ include('../partials/audit-logs-view.html', it) %>
+    </script>
+
+    <script type="text/x-template" id="tpl-admin-view">
+      <%~ include('../partials/admin-view.html', it) %>
+    </script>
+
+    <script type="text/x-template" id="tpl-system-logs-view">
+      <%~ include('../partials/system-logs-view.html', it) %>
+    </script>
+
+    <!-- Main ESM entrypoint bootstrapping Vue 3, i18n, and vue-router -->
+    <script type="module" src="/js/app.js?v=<%= it.appVersion %>"></script>
+  </body>
+</html>

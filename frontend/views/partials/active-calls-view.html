@@ -1,0 +1,100 @@
+<!-- frontend/views/partials/active-calls-view.html -->
+<!-- Copyright 2026 Sergey Sergeev -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+<!--
+  Vue 3 x-template partial (`#tpl-active-calls-view`) for `ActiveCallsView`.
+  Main screen for monitoring live ongoing calls and CMS conferences in real time.
+-->
+<div class="w-full max-w-[1800px] mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-4">
+  <!-- Error notification banner (binds to `errorMessage` in activeCallsView.js) -->
+  <alert-banner :message="errorMessage" @close="errorMessage = ''"></alert-banner>
+
+  <section class="rounded-2xl bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden transition-colors duration-200">
+    <!-- Top toolbar: live status pulse, total counter, call-type selector, and SSE connection badge -->
+    <div class="px-5 py-3 bg-slate-50/80 dark:bg-slate-800/60 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+      <!-- Left: pulsing red dot when active calls > 0, static grey dot when idle -->
+      <div class="flex items-center gap-2.5">
+        <span class="w-2.5 h-2.5 rounded-full" :class="total > 0 ? 'bg-rose-500 animate-ping' : 'bg-slate-400 dark:bg-slate-500'"></span>
+        <h3 class="text-xs font-semibold tracking-wider uppercase text-slate-600 dark:text-slate-300">{{ $t('Active Calls & Conferences (Live)') }}</h3>
+      </div>
+
+      <!-- Right: active session count, call type dropdown (`callTypeFilter`), and SSE online/reconnecting indicator -->
+      <div class="flex flex-wrap items-center gap-3 text-xs">
+        <span class="font-medium text-slate-500 dark:text-slate-400">{{ $t('On the line:') }} <strong class="text-slate-900 dark:text-white">{{ total }}</strong></span>
+
+        <!-- Filter dropdown synced with `callTypeFilter` ref (`""` = all, `"1on1"`, `"conference"`) -->
+        <div class="relative w-48">
+          <select
+            v-model="callTypeFilter"
+            :aria-label="$t('Filter by call type')"
+            class="w-full h-8 appearance-none rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 pl-3 pr-8 text-xs text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition-colors cursor-pointer"
+          >
+            <option value="">{{ $t('Type: all calls') }}</option>
+            <option value="1on1">{{ $t('Type: 1-on-1 calls') }}</option>
+            <option value="conference">{{ $t('Type: CMS conferences') }}</option>
+          </select>
+          <span class="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-slate-400">
+            <svg xmlns="http://w3.org" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+            </svg>
+          </span>
+        </div>
+
+        <!-- Real-time Server-Sent Events (SSE) status pill driven by `streamConnected` -->
+        <span :title="streamConnected ? $t('Real-time event stream (SSE) active') : $t('Reconnecting to server...')" class="h-8 inline-flex items-center gap-1.5 px-3 rounded-lg bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300/60 dark:border-slate-700 whitespace-nowrap">
+          <span class="w-2 h-2 rounded-full" :class="streamConnected ? 'bg-emerald-500 ring-4 ring-emerald-200 dark:ring-emerald-500/20' : 'bg-amber-500 animate-pulse'"></span>
+          <span>{{ streamConnected ? $t('Online') : $t('Reconnecting...') }}</span>
+        </span>
+      </div>
+    </div>
+
+    <!-- Main live calls table -->
+    <div class="overflow-x-auto">
+      <table class="w-full divide-y divide-slate-200/80 dark:divide-slate-800 text-sm text-left">
+        <thead class="bg-slate-50/80 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 font-semibold text-xs uppercase tracking-wider">
+          <tr>
+            <th class="px-4 py-3.5">{{ $t('Call / Direction') }}</th>
+            <th class="px-4 py-3.5 w-32">{{ $t('Duration') }}</th>
+            <th class="px-4 py-3.5">{{ $t('Participants (Calling / Called) & Recognition Accuracy') }}</th>
+          </tr>
+        </thead>
+
+        <!-- Active call rows (`<active-call-row>` renders each live session with a 1-second `nowMs` ticker) -->
+        <tbody v-if="items.length > 0" class="divide-y divide-slate-200/80 dark:divide-slate-800">
+          <active-call-row v-for="call in items" :key="call.id" :call="call" :now-ms="nowMs"></active-call-row>
+        </tbody>
+
+        <!-- Empty / loading placeholder row when no active calls are on the line -->
+        <tbody v-else>
+          <tr>
+            <td colspan="3" class="px-5 py-10 text-center text-sm text-slate-500 dark:text-slate-400">{{ loading ? $t('Loading active sessions...') : $t('Line is free — no active calls or conferences at the moment.') }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Pagination footer (shown only when total active sessions exceed viewport page `limit`) -->
+    <div v-if="total > limit" class="px-5 py-3.5 bg-slate-50/80 dark:bg-slate-800/50 border-t border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-600 dark:text-slate-400">
+      <div>{{ $t('Showing') }} <strong class="text-slate-900 dark:text-white">{{ offset + 1 }}–{{ Math.min(offset + items.length, total) }}</strong> {{ $t('of') }} <strong class="text-slate-900 dark:text-white">{{ total }}</strong></div>
+      <div class="flex items-center gap-1.5">
+        <button
+          type="button"
+          @click="prevPage"
+          :disabled="offset === 0 || loading"
+          class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 font-medium text-slate-700 dark:text-slate-200 disabled:opacity-50 transition-colors cursor-pointer"
+        >
+          &larr; {{ $t('Previous') }}
+        </button>
+        <button
+          type="button"
+          @click="nextPage"
+          :disabled="offset + limit >= total || loading"
+          class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 font-medium text-slate-700 dark:text-slate-200 disabled:opacity-50 transition-colors cursor-pointer"
+        >
+          {{ $t('Next') }} &rarr;
+        </button>
+      </div>
+    </div>
+  </section>
+</div>

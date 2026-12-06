@@ -1,0 +1,41 @@
+SIPREC AI — Enterprise Speech Analytics & Voice Biometrics Platform
+Copyright 2026 Sergey Sergeev
+
+This product includes original software components developed and architected
+by Sergey Sergeev:
+
+1. SIPREC & RTP Ingestion Engine
+   RFC 7866 SIPREC session orchestration bridging Drachtio SIP Server and
+   FreeSWITCH media termination, including SIPREC XML metadata parsing and
+   Cisco Meeting Server (CMS) conference roster synchronization.
+
+2. Speech Analytics Pipeline & Worker Orchestrator
+   Asynchronous multi-stage audio processing pipeline: Voice Activity
+   Detection (VAD), neural speaker diarization, biometric speaker
+   identification, local ASR transcription, and structured meeting protocol
+   generation with target-language translation.
+
+3. Voice Biometrics & CUCM Rolling Enrollment Subsystem
+   Automated speaker voiceprint enrollment and nightly rotation via Cisco
+   Unified Communications Manager (CUCM) AXL API, including Shadow Enrollment
+   mode and cosine-similarity voiceprint deduplication.
+
+4. Web Analytics Console, RBAC & Dynamic Localization Engine
+   Real-time SSE call monitor, searchable call archive, Active Directory /
+   LDAP role-based access control, immutable security audit log, systemd
+   service health monitor, and LLM-powered multi-language UI generator.
+
+Third-Party Open-Source Software & Model Notices:
+
+- Drachtio Server & drachtio-srf (MIT License)
+- FreeSWITCH (Mozilla Public License 1.1)
+- Sherpa-ONNX (Apache License 2.0)
+- whisper.cpp (MIT License)
+- llama.cpp (MIT License)
+- Vue 3 & Vue Router (MIT License)
+- Tailwind CSS (MIT License)
+- PostgreSQL & pgvector (PostgreSQL License)
+
+Neural network model weights (Whisper, Gemma-2, Sherpa-ONNX) are not bundled
+in this repository and must be obtained separately under their respective
+upstream licenses and terms of use.

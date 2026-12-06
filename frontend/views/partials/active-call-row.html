@@ -1,0 +1,77 @@
+<!-- frontend/views/partials/active-call-row.html -->
+<!-- Copyright 2026 Sergey Sergeev -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+<!--
+  Vue 3 x-template partial (`#tpl-active-call-row`) for `ActiveCallRow` (`activeCallRow.js`).
+  Renders a single in-progress call or CMS conference row inside the Live Calls table:
+  - Column 1: Pulsing live indicator, call type label, DNs or CMS room URI, and formatted start time.
+  - Column 2: Real-time elapsed timer (`liveDuration`, updated every second via `nowMs` prop).
+  - Column 3: Either `Calling -> Called` participant details (`1on1`) or horizontal conference roster (`conference`).
+-->
+<tr class="align-middle bg-rose-50/40 dark:bg-rose-950/20 hover:bg-rose-50/70 dark:hover:bg-rose-950/35 transition-colors">
+  <!-- Column 1: Call type, direction/room URI, and start timestamp -->
+  <td class="px-4 py-3 text-xs whitespace-nowrap">
+    <div class="flex items-center gap-2">
+      <!-- Animated red beacon indicating active RTP recording -->
+      <span class="relative flex h-2 w-2 shrink-0">
+        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
+        <span class="relative inline-flex rounded-full h-2 w-2 bg-rose-600"></span>
+      </span>
+
+      <span class="font-semibold text-slate-900 dark:text-white"> {{ call.call_type === 'conference' ? $t('CMS Conference') : $t('1-on-1 Call') }} </span>
+
+      <span class="text-slate-300 dark:text-slate-700">|</span>
+
+      <!-- Shows CMS Space URI / Call ID for conferences, or `caller_dn -> callee_dn` for 1-on-1 calls -->
+      <span class="font-mono text-slate-700 dark:text-slate-300">
+        <template v-if="call.call_type === 'conference'">{{ call.cms_space_uri || call.cms_call_id || $t('Room without URI') }}</template>
+        <template v-else>{{ call.caller_dn || $t('Unknown') }} → {{ call.callee_dn || $t('Unknown') }}</template>
+      </span>
+
+      <span class="text-slate-300 dark:text-slate-700">|</span>
+
+      <span class="text-[11px] text-slate-500 dark:text-slate-400">{{ formattedStartTime }}</span>
+    </div>
+  </td>
+
+  <!-- Column 2: Live elapsed duration counter (`MM:SS` or `HH:MM:SS`) -->
+  <td class="px-4 py-3 font-mono text-xs font-semibold text-rose-700 dark:text-rose-400 whitespace-nowrap">{{ liveDuration }}</td>
+
+  <!-- Column 3: Identified participants & recognition source badges -->
+  <td class="px-4 py-3 text-xs whitespace-nowrap">
+    <!-- Branch A: Point-to-point call (`near_end` Calling party -> `far_end` Called party) -->
+    <div v-if="call.call_type !== 'conference'" class="flex items-center gap-2">
+      <!-- Calling party (`callerInfo` computed in activeCallRow.js) -->
+      <div class="inline-flex items-center gap-1.5">
+        <span class="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold">Calling:</span>
+        <span class="font-semibold text-slate-900 dark:text-white">{{ callerInfo.name }}</span>
+        <span v-if="callerInfo.meta" class="text-slate-500 dark:text-slate-400">({{ callerInfo.meta }})</span>
+        <span class="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-blue-50 text-blue-700 border border-blue-200/80 dark:bg-blue-500/10 dark:text-blue-300 dark:border-blue-500/30">{{ callerInfo.badge }}</span>
+      </div>
+
+      <span class="text-slate-400 dark:text-slate-600 font-semibold">→</span>
+
+      <!-- Called party (`calleeInfo` computed in activeCallRow.js) -->
+      <div class="inline-flex items-center gap-1.5">
+        <span class="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold">Called:</span>
+        <span class="font-semibold text-slate-900 dark:text-white">{{ calleeInfo.name }}</span>
+        <span v-if="calleeInfo.meta" class="text-slate-500 dark:text-slate-400">({{ calleeInfo.meta }})</span>
+        <span class="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-blue-50 text-blue-700 border border-blue-200/80 dark:bg-blue-500/10 dark:text-blue-300 dark:border-blue-500/30">{{ calleeInfo.badge }}</span>
+      </div>
+    </div>
+
+    <!-- Branch B: Multi-party CMS conference participant pills (`conferenceParticipants`) -->
+    <div v-else class="flex items-center gap-2 overflow-x-auto">
+      <span class="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold shrink-0">{{ $t('Participants') }} ({{ conferenceParticipants.length }}):</span>
+      <span v-if="conferenceParticipants.length === 0" class="text-slate-500 dark:text-slate-400">{{ $t('Waiting for CMS roster...') }}</span>
+      <div v-else class="flex items-center gap-1.5">
+        <span v-for="p in conferenceParticipants" :key="p.id || p.speakerLabel" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100/90 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-slate-800 dark:text-slate-200">
+          <span class="font-semibold text-slate-900 dark:text-white">{{ p.displayName || p.sipAor || $t('Participant') }}</span>
+          <span v-if="p.sipAor" class="text-slate-500 dark:text-slate-400 font-mono">({{ p.sipAor }})</span>
+          <span class="text-[10px] text-blue-600 dark:text-blue-400 font-medium">· {{ formatBadge(p) }}</span>
+        </span>
+      </div>
+    </div>
+  </td>
+</tr>

@@ -1,0 +1,19 @@
+<!-- frontend/views/partials/system-logs-view.html -->
+<!-- Copyright 2026 Sergey Sergeev -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+<!--
+  Vue 3 x-template partial (`#tpl-system-logs-view`) for `SystemLogsView` (`systemLogsView.js`, `/admin/logs` route).
+  Main System Diagnostics & Service Error Log workspace composing two Eta sub-partials:
+  1. `system-logs-toolbar.html`: Back-to-admin button, live 5-second polling toggle, manual refresh,
+     "Mark All Resolved" button, alert banners, and the 8-card systemd service health selector grid.
+  2. `system-logs-table.html`: Severity level tabs (`ALL`, `WARN_ERROR`, `ERROR`, `WARN`, `INFO`),
+     service/text filters, and the deduplicated journald log groups table.
+-->
+<div class="w-full max-w-[1800px] mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-5">
+  <!-- Top navigation, polling controls, alert banners, and 8-unit systemd health status cards -->
+  <%~ include('./system-logs-toolbar.html') %>
+
+  <!-- Severity/service filter bar and deduplicated journald log table -->
+  <%~ include('./system-logs-table.html') %>
+</div>

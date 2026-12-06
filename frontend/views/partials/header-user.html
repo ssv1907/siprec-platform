@@ -1,0 +1,84 @@
+<!-- frontend/views/partials/header-user.html -->
+<!-- Copyright 2026 Sergey Sergeev -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+<!--
+  Eta sub-partial included inside `system-header.html` (right-hand user utility controls).
+  Binds directly to `$i18n` and `SystemHeader` (`SystemHeader.js`):
+  1. Interface Language Selector (`$i18n.state.locale`): Refreshes available locale bundles on focus
+    (`$i18n.refreshLocales()`) and switches UI translation language on change (`$i18n.setLocale(...)`).
+  2. Light / Dark Theme Toggle (`toggleTheme`): Persists preference to `localStorage.theme` and toggles `.dark`.
+  3. Authenticated User Profile & Logout Popover (`ref="userMenuRef"`, `userMenuOpen`):
+    - Displays `auth.user.fullName` (or `username`) and translated RBAC role pill (`roleLabel`).
+    - Smoothly animates a compact "Sign Out" dropdown (`handleLogout`) that stops health polling,
+      clears JWT credentials, and navigates to `/login`.
+-->
+<div class="flex items-center gap-2 shrink-0 text-xs">
+  <!-- UI locale dropdown (`ru`, `en`, `es`, etc. loaded dynamically by i18n store) -->
+  <select
+    :value="$i18n.state.locale"
+    @focus="$i18n.refreshLocales()"
+    @change="$i18n.setLocale($event.target.value)"
+    :title="$t('Interface language')"
+    aria-label="Interface language"
+    class="h-8 rounded-lg border border-slate-200/80 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/80 px-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 focus:border-blue-500 focus:outline-none transition-colors cursor-pointer shrink-0"
+  >
+    <option v-for="loc in $i18n.locales.value" :key="loc.code" :value="loc.code">{{ loc.label }}</option>
+  </select>
+
+  <!-- Light / Dark theme switcher button (`toggleTheme` in SystemHeader.js) -->
+  <button
+    type="button"
+    @click="toggleTheme"
+    :title="isDark ? $t('Switch to light theme') : $t('Switch to dark theme')"
+    class="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-slate-200/80 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/80 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+  >
+    <span v-if="isDark" class="text-amber-400">☀️</span>
+    <span v-else class="text-slate-600">🌙</span>
+  </button>
+
+  <div ref="userMenuRef" @focusout="handleUserFocusOut" class="relative shrink-0">
+    <!-- Trigger button showing full name and RBAC role (`Administrator` / `Supervisor` / `Controller`) -->
+    <button
+      type="button"
+      @click.stop="toggleUserMenu"
+      :aria-expanded="userMenuOpen ? 'true' : 'false'"
+      :class="userMenuOpen
+        ? 'bg-blue-100/90 dark:bg-blue-950/80 border-blue-300 dark:border-blue-700'
+        : 'bg-blue-50/80 dark:bg-blue-950/50 border-blue-200/80 dark:border-blue-800/60 hover:bg-blue-100/80 dark:hover:bg-blue-950/70'"
+      class="h-8 flex items-center gap-1.5 px-2.5 rounded-lg border max-w-[240px] transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500/25"
+    >
+      <span class="font-semibold text-slate-900 dark:text-white truncate max-w-[120px] sm:max-w-[140px]">{{ auth.user?.fullName || auth.user?.username }}</span>
+      <span class="hidden sm:inline text-slate-300 dark:text-slate-700 shrink-0">|</span>
+      <span class="hidden sm:inline text-[10px] text-blue-600 dark:text-blue-400 uppercase tracking-wider font-semibold shrink-0">{{ roleLabel }}</span>
+      <svg xmlns="http://w3.org" class="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 transition-transform duration-200 shrink-0" :class="userMenuOpen ? 'rotate-180' : ''" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+      </svg>
+    </button>
+
+    <!-- Collapsible Sign Out popover (`userMenuOpen`) -->
+    <div
+      :style="userMenuOpen
+        ? 'max-height: 52px; opacity: 1; transform: translateY(0); pointer-events: auto;'
+        : 'max-height: 0px; opacity: 0; transform: translateY(-6px); pointer-events: none;'"
+      style="
+        transition:
+          max-height 180ms ease,
+          opacity 150ms ease,
+          transform 180ms ease;
+      "
+      class="absolute right-0 mt-1.5 min-w-full w-40 overflow-hidden rounded-xl border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg z-50"
+    >
+      <div class="p-1">
+        <button
+          type="button"
+          :tabindex="userMenuOpen ? 0 : -1"
+          @click="handleLogout"
+          class="w-full h-8 inline-flex items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-600 hover:text-white dark:hover:bg-rose-600 dark:hover:text-white focus:bg-rose-600 focus:text-white focus:outline-none transition-colors cursor-pointer whitespace-nowrap"
+        >
+          <span>{{ $t('Sign Out') }}</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

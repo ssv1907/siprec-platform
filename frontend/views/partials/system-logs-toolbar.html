@@ -1,0 +1,89 @@
+<!-- frontend/views/partials/system-logs-toolbar.html -->
+<!-- Copyright 2026 Sergey Sergeev -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+<!--
+  Eta sub-partial included at the top of `system-logs-view.html` (diagnostics header & service health grid).
+  Binds directly to `SystemLogsView` (`systemLogsView.js`):
+  1. Top navigation & action bar:
+     - Back button returning to `/admin` (`<router-link to="/admin">`).
+     - Page title, subtitle, and optional last-acknowledged timestamp (`acknowledgedAt`).
+     - Live 5-second auto-refresh toggle (`livePolling`), manual forced refresh button (`loadLogs(true)`),
+       and "Mark All Resolved" button (`acknowledgeErrors`, disabled when `summary.activeGroups === 0`).
+  2. Dismissible error and success `<alert-banner>` feedback callouts.
+  3. 8-card responsive systemd service status grid (`services`): clicking any service card toggles
+     unit filtering (`toggleServiceFilter(srv.unit)`), highlighting active selection with a blue ring
+     and flagging inactive/failed units in pulsing rose.
+-->
+<div class="space-y-4">
+  <!-- Top bar: Back link, title + last acknowledged timestamp, live polling toggle, and action buttons -->
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div class="flex items-center gap-3">
+      <!-- Returns to main Administration view (`/admin`) -->
+      <router-link to="/admin" class="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors">
+        <span>←</span>
+        <span>{{ $t('Back to Administration') }}</span>
+      </router-link>
+
+      <div>
+        <h2 class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">{{ $t('Live Service Error Log (24 Hours)') }}</h2>
+        <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+          {{ $t('Automated monitoring of systemd and Node.js failures') }}
+          <template v-if="acknowledgedAt"> · {{ $t('Last acknowledged:') }} {{ formatTime(acknowledgedAt) }}</template>
+        </p>
+      </div>
+    </div>
+
+    <!-- Right-side polling & acknowledgement controls -->
+    <div class="flex flex-wrap items-center gap-2">
+      <!-- Enables/disables automatic 5-second background polling (`livePolling` ref) -->
+      <label class="inline-flex items-center gap-2 h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer select-none">
+        <input type="checkbox" v-model="livePolling" class="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500" />
+        <span class="w-2 h-2 rounded-full" :class="livePolling ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'"></span>
+        <span>{{ $t('Live stream (5s)') }}</span>
+      </label>
+
+      <!-- Bypasses backend cache and reloads journald logs immediately (`loadLogs(true)`) -->
+      <button
+        type="button"
+        @click="loadLogs(true)"
+        :disabled="loading"
+        class="h-9 inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-50 transition-colors cursor-pointer"
+      >
+        {{ loading ? $t('Refreshing...') : $t('Refresh') }}
+      </button>
+
+      <!-- Acknowledges all active error groups and resets the alert counter (`acknowledgeErrors`) -->
+      <button type="button" @click="acknowledgeErrors" :disabled="acknowledging || summary.activeGroups === 0" class="h-9 inline-flex items-center justify-center rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 text-xs font-semibold text-white shadow-sm disabled:opacity-50 transition-colors cursor-pointer">
+        {{ acknowledging ? $t('Saving...') : $t('Mark All Resolved') }}
+      </button>
+    </div>
+  </div>
+
+  <!-- Dismissible API error and acknowledgement success banners -->
+  <alert-banner :message="errorMessage" @close="errorMessage = ''"></alert-banner>
+  <alert-banner type="success" :message="successMessage" @close="successMessage = ''"></alert-banner>
+
+  <!-- Interactive 8-unit systemd service health cards (click to filter log table by unit) -->
+  <section class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
+    <button
+      v-for="srv in services"
+      :key="srv.unit"
+      type="button"
+      @click="toggleServiceFilter(srv.unit)"
+      :class="[
+        selectedUnit === srv.unit ? 'ring-2 ring-blue-500 border-blue-500' : 'border-slate-200/80 dark:border-slate-800',
+        srv.state === 'active'
+          ? 'bg-white/90 dark:bg-slate-900/90'
+          : 'bg-rose-50/90 dark:bg-rose-950/50 border-rose-300 dark:border-rose-800'
+      ]"
+      class="p-3 rounded-xl border text-left transition-all cursor-pointer hover:shadow-sm"
+    >
+      <div class="flex items-center justify-between gap-1.5">
+        <span class="text-[11px] font-bold text-slate-900 dark:text-white truncate">{{ srv.label }}</span>
+        <span class="w-2 h-2 rounded-full shrink-0" :class="srv.state === 'active' ? 'bg-emerald-500' : 'bg-rose-500 animate-ping'"></span>
+      </div>
+      <div class="mt-1 text-[10px] font-mono uppercase" :class="srv.state === 'active' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400 font-bold'">{{ srv.state }}</div>
+    </button>
+  </section>
+</div>

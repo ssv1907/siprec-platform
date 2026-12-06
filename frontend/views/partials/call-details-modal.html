@@ -1,0 +1,92 @@
+<!-- frontend/views/partials/call-details-modal.html -->
+<!-- Copyright 2026 Sergey Sergeev -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+<!--
+  Vue 3 x-template partial (`#tpl-call-details-modal`) for `CallDetailsModal` (`callDetailsModal.js`).
+  Modal dialog opened from `ArchiveCallsView` whenever `callId` is non-null:
+  - Backdrop (`@click.self="$emit('close')"` closes modal when clicking outside the dialog card).
+  - Header: Record `#callId`, caller/callee DNs, call topology pill (`1on1` / `adhoc` / `conference`),
+    CMS room URI, ASR provider badge (`external_gpu` vs `local_whisper`), start time, duration, and file size.
+  - Scrollable body:
+      1. Center-mixed mono HTML5 `<audio>` player (`audioPlayerRef` wired to WebAudio in `callDetailsModal.js`).
+      2. AI post-processing stage timing breakdown (`stageTimingsList`).
+      3. Eta sub-partials: `call-details-participants.html`, `call-details-protocol.html`, `call-details-transcript.html`.
+  - Footer: Close button.
+-->
+<div v-if="callId" @click.self="$emit('close')" class="fixed inset-0 z-40 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4 transition-colors">
+  <!-- Centered modal dialog container (max-w-4xl, 90vh max height with sticky header/footer) -->
+  <div class="rounded-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 transition-colors duration-200">
+    <!-- Modal header: Call ID, direction DNs, topology/CMS/ASR badges, metadata line, and close button -->
+    <div class="px-6 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-start justify-between gap-4">
+      <div>
+        <div class="flex flex-wrap items-center gap-2">
+          <h3 class="text-base font-bold text-slate-900 dark:text-white">
+            {{ $t('Record') }} #{{ callId }}
+            <span v-if="details?.call" class="text-xs font-mono font-normal text-slate-500 dark:text-slate-400 ml-2">{{ details.call.caller_dn || '?' }} → {{ details.call.callee_dn || '?' }}</span>
+          </h3>
+
+          <!-- Call type badge (`1-on-1 Call`, `Ad-Hoc Conference`, or `Conference`) -->
+          <span
+            v-if="details?.call"
+            :class="details.call.call_type === 'adhoc' || details.call.call_type === 'conference'
+              ? 'bg-indigo-50 text-indigo-700 border-indigo-200/80 dark:bg-indigo-500/10 dark:text-indigo-300 dark:border-indigo-500/30'
+              : 'bg-slate-100 text-slate-700 border-slate-200/80 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'"
+            class="inline-flex items-center px-2 py-0.5 rounded-lg text-[11px] font-medium border"
+          >
+            {{ details.call.call_type === 'adhoc' ? $t('Ad-Hoc Conference') : details.call.call_type === 'conference' ? $t('Conference') : $t('1-on-1 Call') }}
+          </span>
+
+          <!-- CMS Space URI pill (shown for conference / ad-hoc calls) -->
+          <span v-if="details.call.call_type !== '1on1' && details.call.cms_space_uri" class="inline-flex items-center px-2 py-0.5 rounded-md font-mono text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-200/80 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800/60">
+            {{ details.call.cms_space_uri }}
+          </span>
+
+          <!-- ASR engine badge (`External GPU ASR` vs `Local Whisper`) -->
+          <asr-provider-badge v-if="details?.call" :provider="details.call.stage_timings_ms?.asr_provider || 'local_whisper'"></asr-provider-badge>
+        </div>
+
+        <!-- Timestamp, duration, and archive MP3 size summary -->
+        <p v-if="details?.call" class="text-xs text-slate-500 dark:text-slate-400 mt-1">{{ $t('Started:') }} {{ formattedStartTime }} · {{ $t('Duration:') }} <span class="font-mono">{{ formattedDuration }}</span> · {{ $t('Size:') }} <span class="font-mono">{{ formattedFileSize }}</span></p>
+      </div>
+
+      <!-- Top-right close icon button -->
+      <button type="button" @click="$emit('close')" :aria-label="$t('Close window')" class="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer">✕</button>
+    </div>
+
+    <!-- Scrollable modal content area -->
+    <div class="p-6 overflow-y-auto space-y-5 text-sm">
+      <!-- State 1: Loading spinner text -->
+      <div v-if="loading" class="py-12 text-center text-slate-500 dark:text-slate-400">{{ $t('Loading call record...') }}</div>
+
+      <!-- State 2: API fetch error alert -->
+      <div v-else-if="errorMessage" class="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/80 text-rose-700 dark:text-rose-200 text-xs">{{ errorMessage }}</div>
+
+      <!-- State 3: Loaded call details -->
+      <template v-else-if="details">
+        <!-- HTML5 audio player (`ref="audioPlayerRef"` attaches WebAudio center-mono mixer in callDetailsModal.js) -->
+        <div v-if="details.call.has_audio && audioSrc" class="p-4 bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 rounded-xl">
+          <div class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">{{ $t('Call Audio Recording') }}</div>
+          <audio ref="audioPlayerRef" :src="audioSrc" controls preload="auto" class="w-full h-9 rounded-lg"></audio>
+        </div>
+        <div v-else class="p-4 text-xs text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 rounded-xl">{{ $t('Audio file is not available for this record.') }}</div>
+
+        <!-- Post-processing stage duration breakdown (`diarization`, `biometrics`, `asr`, `llm_summary`) -->
+        <div v-if="stageTimingsList.length > 0" class="flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 px-4 py-2.5 border border-slate-200/80 dark:border-slate-700/80 rounded-xl font-mono">
+          <span class="font-sans font-semibold text-slate-500 dark:text-slate-400">{{ $t('Post-processing time:') }}</span>
+          <span v-for="(st, idx) in stageTimingsList" :key="st.key"> {{ st.label }}: <strong class="text-slate-900 dark:text-white">{{ st.sec }}{{ $t('s') }}</strong><template v-if="idx < stageTimingsList.length - 1"> · </template> </span>
+        </div>
+
+        <!-- Included sub-sections: Participants list, LLM Summary/Protocol, and Interactive Transcript -->
+        <%~ include('./call-details-participants.html', it) %>
+        <%~ include('./call-details-protocol.html', it) %>
+        <%~ include('./call-details-transcript.html', it) %>
+      </template>
+    </div>
+
+    <!-- Sticky modal footer -->
+    <div class="px-6 py-4 border-t border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 flex justify-end gap-2">
+      <button type="button" @click="$emit('close')" class="px-4 py-2 text-xs font-medium rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer">{{ $t('Close') }}</button>
+    </div>
+  </div>
+</div>

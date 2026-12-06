@@ -1,0 +1,69 @@
+<!-- frontend/views/partials/voiceprint-duplicates-box.html -->
+<!-- Copyright 2026 Sergey Sergeev -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+<!--
+  Vue 3 x-template partial (`#tpl-voiceprint-duplicates-box`) for `VoiceprintDuplicatesBox` (`voiceprintDuplicatesBox.js`).
+  Embedded inside `biometrics-view.html` and rendered conditionally only when `duplicates.length > 0`:
+  - Amber alert header showing the count of cosine-similar voiceprint collisions (`duplicates.length`).
+  - Explanatory note on merging legacy CUCM employee profiles (e.g., after a surname or login change).
+  - Collision rows (`dup in duplicates`):
+      * Left: Candidate employee pair (`sourceFullName (sourceCucmUserId) -> targetFullName (targetCucmUserId)`)
+        and percentage cosine similarity badge (`Math.round(Number(dup.similarity || 0) * 100)%`).
+      * Right: Two directional merge buttons (`mergeDuplicatePair`) allowing the admin to keep either
+        profile as the canonical target while transferring call history and voiceprint embeddings.
+-->
+<section v-if="duplicates.length > 0" class="rounded-2xl bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm border border-amber-300/80 dark:border-amber-800/70 shadow-sm overflow-hidden transition-colors duration-200">
+  <!-- Amber warning header bar with pulsing beacon and collision count -->
+  <div class="px-5 py-3 bg-amber-50/80 dark:bg-amber-950/40 border-b border-amber-200/80 dark:border-amber-800/60 flex flex-wrap items-center justify-between gap-2">
+    <div class="flex items-center gap-2.5">
+      <span class="w-2.5 h-2.5 rounded-full bg-amber-500 ring-4 ring-amber-200 dark:ring-amber-500/20 animate-pulse"></span>
+      <h3 class="text-xs font-semibold tracking-wider uppercase text-amber-900 dark:text-amber-200">{{ $t('Potential voiceprint duplicates detected') }} ({{ duplicates.length }})</h3>
+    </div>
+  </div>
+
+  <!-- Guidance banner explaining why duplicates happen and how merging preserves history -->
+  <div class="px-5 py-3 text-xs text-slate-600 dark:text-slate-300 border-b border-slate-200/80 dark:border-slate-800">{{ $t('If an employee changed their surname and a new profile appeared in CUCM, merge the old profile with the current one to keep call history and voiceprint.') }}</div>
+
+  <!-- List of cosine-similar employee voiceprint pairs (`duplicates` ref in voiceprintDuplicatesBox.js) -->
+  <div class="divide-y divide-slate-200/80 dark:divide-slate-800">
+    <div v-for="dup in duplicates" :key="`${dup.sourceEmployeeId}-${dup.targetEmployeeId}`" class="px-5 py-3.5 text-xs flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
+      <!-- Left: Candidate employee names, CUCM logins, and voice similarity percentage pill -->
+      <div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="font-semibold text-sm text-slate-900 dark:text-white">{{ dup.sourceFullName }}</span>
+          <span class="text-slate-500 dark:text-slate-400 font-mono">({{ dup.sourceCucmUserId }})</span>
+          <span class="mx-1 text-slate-400 dark:text-slate-500">→</span>
+          <span class="font-semibold text-sm text-slate-900 dark:text-white">{{ dup.targetFullName }}</span>
+          <span class="text-slate-500 dark:text-slate-400 font-mono">({{ dup.targetCucmUserId }})</span>
+        </div>
+        <div class="mt-1">
+          <span class="inline-flex items-center px-2 py-0.5 rounded-lg text-[11px] font-medium bg-amber-50 text-amber-800 border border-amber-200/80 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800/60 font-mono"> {{ $t('Voice similarity:') }} {{ Math.round(Number(dup.similarity || 0) * 100) }}% </span>
+        </div>
+      </div>
+
+      <!-- Right: Directional merge buttons (`POST /api/employees/merge`, disabled while request is in flight) -->
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Merges `sourceEmployeeId` into `targetEmployeeId` -->
+        <button
+          type="button"
+          @click="mergeDuplicatePair({ sourceId: dup.sourceEmployeeId, targetId: dup.targetEmployeeId })"
+          :disabled="mergingPairKey === `${dup.sourceEmployeeId}-${dup.targetEmployeeId}`"
+          class="h-9 inline-flex items-center justify-center rounded-xl bg-amber-600 hover:bg-amber-700 px-3.5 text-xs font-medium text-white shadow-sm disabled:opacity-50 transition-colors cursor-pointer"
+        >
+          {{ $t('Merge into') }} «{{ dup.targetFullName }}»
+        </button>
+
+        <!-- Reverse merge: merges `targetEmployeeId` into `sourceEmployeeId` -->
+        <button
+          type="button"
+          @click="mergeDuplicatePair({ sourceId: dup.targetEmployeeId, targetId: dup.sourceEmployeeId })"
+          :disabled="mergingPairKey === `${dup.targetEmployeeId}-${dup.sourceEmployeeId}`"
+          class="h-9 inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-800 hover:bg-slate-200/80 dark:hover:bg-slate-700 px-3.5 text-xs font-medium text-slate-700 dark:text-slate-200 disabled:opacity-50 transition-colors cursor-pointer"
+        >
+          {{ $t('Merge into') }} «{{ dup.sourceFullName }}»
+        </button>
+      </div>
+    </div>
+  </div>
+</section>

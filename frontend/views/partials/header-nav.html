@@ -1,0 +1,126 @@
+<!-- frontend/views/partials/header-nav.html -->
+<!-- Copyright 2026 Sergey Sergeev -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+<!--
+  Eta sub-partial included inside `system-header.html` (left/center navigation controls).
+  Binds directly to `SystemHeader` (`SystemHeader.js`):
+  1. Management Dropdown Menu (`v-if="hasManageItems"`, `ref="navMenuRef"`):
+    - Visible to admins and supervisors; highlights blue when active (`isManageSectionActive`).
+    - Lists `/employees` and `/biometrics` (`auth.canViewEmployees`) plus `/admin`, `/admin/audit`,
+      and `/admin/logs` (`auth.canAccessAdmin`).
+  2. Primary Desktop Navigation Pills (`hidden md:flex`):
+    - `/active`: Turns pulsing rose with live call counter when `health.activeCalls > 0`.
+    - `/archive`: Turns pulsing amber with pending AI job counter when `health.queuePending > 0`.
+-->
+<div class="flex items-center gap-2.5 min-w-0 shrink-0">
+  <!-- Management & Administration dropdown menu (shown only when user has employee or admin permissions) -->
+  <div v-if="hasManageItems" ref="navMenuRef" class="relative shrink-0">
+    <!-- Hamburger / Menu trigger button (`toggleNavMenu` in SystemHeader.js) -->
+    <button
+      type="button"
+      @click.stop="toggleNavMenu"
+      :aria-expanded="navMenuOpen ? 'true' : 'false'"
+      :title="$t('Navigation & Settings')"
+      :class="isManageSectionActive || navMenuOpen
+        ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+        : 'bg-white/90 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200/80 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'"
+      class="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer"
+    >
+      <svg xmlns="http://www.w3.org" class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
+      </svg>
+      <span class="hidden sm:inline">{{ $t('Menu') }}</span>
+      <svg xmlns="http://www.w3.org" class="w-3.5 h-3.5 transition-transform" :class="navMenuOpen ? 'rotate-180' : ''" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+      </svg>
+    </button>
+
+    <!-- Dropdown popover panel (`navMenuOpen`) -->
+    <div v-if="navMenuOpen" class="absolute left-0 mt-1.5 w-56 rounded-xl border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg py-1.5 z-50 text-xs">
+      <!-- Supervisor & Admin links (`auth.canViewEmployees`) -->
+      <router-link
+        v-if="auth.canViewEmployees"
+        to="/employees"
+        @click="closeNavMenu"
+        active-class="bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-semibold"
+        class="flex items-center justify-between px-3.5 py-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+      >
+        <span>{{ $t('Employees & Recording') }}</span>
+      </router-link>
+
+      <router-link
+        v-if="auth.canViewEmployees"
+        to="/biometrics"
+        @click="closeNavMenu"
+        active-class="bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-semibold"
+        class="flex items-center justify-between px-3.5 py-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+      >
+        <span>{{ $t('Voice Biometrics') }}</span>
+      </router-link>
+
+      <!-- Visual divider separating employee sections from admin-only panels -->
+      <div v-if="auth.canViewEmployees && auth.canAccessAdmin" class="my-1 border-t border-slate-200/80 dark:border-slate-800"></div>
+
+      <!-- Admin-only links (`auth.canAccessAdmin`) -->
+      <router-link
+        v-if="auth.canAccessAdmin"
+        to="/admin"
+        @click="closeNavMenu"
+        active-class="bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-semibold"
+        class="flex items-center justify-between px-3.5 py-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+      >
+        <span>{{ $t('Administration') }}</span>
+      </router-link>
+
+      <router-link
+        v-if="auth.canAccessAdmin"
+        to="/admin/audit"
+        @click="closeNavMenu"
+        active-class="bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-semibold"
+        class="flex items-center justify-between px-3.5 py-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+      >
+        <span>{{ $t('Audit Log') }}</span>
+      </router-link>
+
+      <router-link
+        v-if="auth.canAccessAdmin"
+        to="/admin/logs"
+        @click="closeNavMenu"
+        active-class="bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-semibold"
+        class="flex items-center justify-between px-3.5 py-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+      >
+        <span>{{ $t('System Logs') }}</span>
+      </router-link>
+    </div>
+  </div>
+
+  <!-- Desktop primary navigation pills (`hidden md:flex`; mobile uses `header-mobile-nav.html`) -->
+  <nav class="hidden md:flex items-center gap-1.5 shrink-0">
+    <!-- Live Active Calls (`/active`); switches to pulsing rose pill when calls are in progress -->
+    <router-link
+      to="/active"
+      :active-class="health.activeCalls > 0 ? 'bg-rose-600 text-white shadow-sm' : 'bg-blue-600 text-white shadow-sm'"
+      :class="health.activeCalls > 0
+        ? 'bg-rose-600 text-white shadow-sm hover:bg-rose-700 font-semibold'
+        : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium'"
+      class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs whitespace-nowrap transition-colors"
+    >
+      <span v-if="health.activeCalls > 0" class="w-1.5 h-1.5 rounded-full bg-white animate-pulse shrink-0"></span>
+      <span>{{ $t('Active Calls') }}<template v-if="health.activeCalls > 0"> ({{ health.activeCalls }})</template></span>
+    </router-link>
+
+    <!-- Call Archive (`/archive`); switches to pulsing amber pill when AI processing jobs are queued/running -->
+    <router-link
+      to="/archive"
+      :active-class="health.queuePending > 0 ? 'bg-amber-500 text-white shadow-sm' : 'bg-blue-600 text-white shadow-sm'"
+      :class="health.queuePending > 0
+        ? 'bg-amber-50/90 dark:bg-amber-950/60 border border-amber-300/80 dark:border-amber-700/70 text-amber-800 dark:text-amber-300 font-semibold hover:bg-amber-100/90 dark:hover:bg-amber-900/60'
+        : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium'"
+      class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs whitespace-nowrap transition-colors"
+    >
+      <span v-if="health.queuePending > 0" class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse shrink-0"></span>
+      <span>{{ $t('Call Archive') }}<template v-if="health.queuePending > 0"> ({{ health.queuePending }})</template></span>
+    </router-link>
+  </nav>
+</div>

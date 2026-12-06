@@ -1,0 +1,75 @@
+<!-- frontend/views/partials/admin-ai-asr-card.html -->
+<!-- Copyright 2026 Sergey Sergeev -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+<!--
+  Eta sub-partial included inside `admin-view.html` (`1. Speech Recognition (ASR)` card).
+  Binds directly to `aiForm` and `whisperModels` in `AdminView` (`adminView.js`):
+  - Selects the local Whisper GGML model binary (`aiForm.whisperModel`).
+  - Configures External GPU ASR burst-offload routing (`off` | `rules` | `always`).
+  - Conditionally reveals threshold inputs (`externalAsrMinDurationSec`, `externalAsrQueueThreshold`,
+    and `externalAsrCallTypes` checkboxes) when `aiForm.externalAsrMode === 'rules'`.
+-->
+<div class="p-4 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 flex flex-col justify-between gap-3">
+  <div class="space-y-3">
+    <!-- Card header -->
+    <div class="text-[11px] font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-400">1. {{ $t('Speech Recognition (ASR)') }}</div>
+
+    <!-- Local Whisper model selector (populated from `/api/settings/ai -> whisperModels`) -->
+    <div class="space-y-1.5">
+      <label class="block font-semibold text-slate-800 dark:text-slate-200"> {{ $t('Speech Recognition Model (Whisper)') }} </label>
+      <select v-model="aiForm.whisperModel" class="w-full h-9 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs text-slate-900 dark:text-slate-100">
+        <option v-for="m in whisperModels" :key="m.fileName" :value="m.fileName">{{ m.fileName }} <template v-if="m.sizeMb">({{ m.sizeMb }} MB)</template></option>
+        <!-- Fallback option if the models directory scan returned an empty list -->
+        <option v-if="whisperModels.length === 0" :value="aiForm.whisperModel">{{ aiForm.whisperModel }}</option>
+      </select>
+    </div>
+
+    <!-- External GPU burst-offload mode selector (`off` | `rules` | `always`) -->
+    <div class="pt-2.5 border-t border-slate-200/80 dark:border-slate-800 space-y-1.5">
+      <label class="block font-semibold text-slate-800 dark:text-slate-200"> {{ $t('External GPU ASR Routing') }} </label>
+      <select v-model="aiForm.externalAsrMode" class="w-full h-9 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs text-slate-900 dark:text-slate-100 cursor-pointer">
+        <option value="off">{{ $t('Local CPU only (External GPU off)') }}</option>
+        <option value="rules">{{ $t('Smart rules (duration / queue / call type)') }}</option>
+        <option value="always">{{ $t('Always External GPU (Local CPU fallback)') }}</option>
+      </select>
+    </div>
+
+    <!-- Smart routing thresholds (shown only when `externalAsrMode === 'rules'`) -->
+    <div v-if="aiForm.externalAsrMode === 'rules'" class="p-3 rounded-lg border border-slate-200/80 dark:border-slate-700/80 bg-white/80 dark:bg-slate-900/60 space-y-2.5">
+      <!-- Duration & backlog numeric triggers -->
+      <div class="grid grid-cols-2 gap-2">
+        <div class="space-y-1">
+          <label class="block text-[11px] font-medium text-slate-600 dark:text-slate-300">{{ $t('Min duration (sec)') }}</label>
+          <input v-model.number="aiForm.externalAsrMinDurationSec" type="number" min="0" step="10" class="w-full h-8 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 text-xs text-slate-900 dark:text-slate-100" />
+        </div>
+        <div class="space-y-1">
+          <label class="block text-[11px] font-medium text-slate-600 dark:text-slate-300">{{ $t('Min queue jobs') }}</label>
+          <input v-model.number="aiForm.externalAsrQueueThreshold" type="number" min="0" step="1" class="w-full h-8 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 text-xs text-slate-900 dark:text-slate-100" />
+        </div>
+      </div>
+
+      <!-- Call topology checkboxes bound as an array to `aiForm.externalAsrCallTypes` -->
+      <div class="space-y-1">
+        <div class="text-[11px] font-medium text-slate-600 dark:text-slate-300">{{ $t('Call types for External GPU') }}</div>
+        <div class="flex flex-wrap items-center gap-3 pt-0.5">
+          <label class="inline-flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-700 dark:text-slate-200">
+            <input type="checkbox" value="1on1" v-model="aiForm.externalAsrCallTypes" class="h-3.5 w-3.5 rounded border-slate-300 text-blue-600" />
+            <span>{{ $t('1-on-1') }}</span>
+          </label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-700 dark:text-slate-200">
+            <input type="checkbox" value="adhoc" v-model="aiForm.externalAsrCallTypes" class="h-3.5 w-3.5 rounded border-slate-300 text-blue-600" />
+            <span>{{ $t('Ad-Hoc') }}</span>
+          </label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-700 dark:text-slate-200">
+            <input type="checkbox" value="conference" v-model="aiForm.externalAsrCallTypes" class="h-3.5 w-3.5 rounded border-slate-300 text-blue-600" />
+            <span>{{ $t('Conference') }}</span>
+          </label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Footer hint noting automatic local CPU Whisper fallback -->
+  <div class="pt-2.5 border-t border-slate-200/80 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">{{ $t('Automatic transparent fallback to local Whisper if external GPU is unreachable.') }}</div>
+</div>

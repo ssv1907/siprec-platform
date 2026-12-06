@@ -1,0 +1,144 @@
+<!-- frontend/views/partials/biometrics-view.html -->
+<!-- Copyright 2026 Sergey Sergeev -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+<!--
+  Vue 3 x-template partial (`#tpl-biometrics-view`) for `BiometricsView` (`biometricsView.js`, `/biometrics` route).
+  Main Voice Biometrics & CUCM Rolling Enrollment workspace structured into five vertical sections:
+  1. Top page bar: title, total employee count badge (`total`), "Check Duplicates" button with live
+     collision counter (`duplicatesCount`), and manual "Refresh List" button.
+  2. Global error/success `<alert-banner>` feedback callouts.
+  3. Admin-only `<auto-enrollment-panel>` for configuring automated 23:00 CUCM line rotation and sharing
+     the selected CUCM Recording Profile (`selectedProfileUuid`) and Media Source (`selectedMediaSource`).
+  4. Admin/Supervisor `<voiceprint-duplicates-box>` for reviewing and merging cosine-similar voiceprint pairs.
+  5. Filter & bulk action bar (search box, enrollment status dropdown, former employees toggle, admin
+     Shadow Mode toggle, and dynamic Start/Stop Enrollment button) followed by `<employees-table>`.
+-->
+<div class="w-full max-w-[1800px] mx-auto px-4 sm:px-6 lg:px-8 py-4 space-y-4">
+  <!-- Section 1: Top title bar, total employee pill, duplicate scan trigger, and list refresh button -->
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div class="flex items-center gap-3">
+      <h2 class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">{{ $t('Voice Biometrics') }}</h2>
+      <span class="inline-flex items-center gap-1.5 text-xs bg-blue-50/80 dark:bg-blue-950/50 px-2.5 py-0.5 rounded-full border border-blue-200/80 dark:border-blue-800/60 text-slate-700 dark:text-slate-200"> {{ $t('Total:') }} <strong class="text-blue-600 dark:text-blue-400">{{ total }}</strong> </span>
+    </div>
+
+    <div class="flex items-center gap-2 text-xs">
+      <!-- Triggers `duplicatesBoxRef.loadDuplicates()` and displays badge count when > 0 -->
+      <button
+        type="button"
+        @click="refreshDuplicates"
+        class="h-8 inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200/80 dark:border-slate-700 bg-white/90 dark:bg-slate-800 px-3 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+      >
+        <span>{{ $t('Check Duplicates') }}</span>
+        <span v-if="duplicatesCount > 0" class="px-1.5 py-0.5 text-[11px] font-bold rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border border-amber-300/60 dark:border-amber-700/60">{{ duplicatesCount }}</span>
+      </button>
+
+      <!-- Reloads `/api/employees` table -->
+      <button
+        type="button"
+        @click="loadEmployees"
+        :disabled="loading"
+        class="h-8 inline-flex items-center justify-center rounded-xl border border-slate-200/80 dark:border-slate-700 bg-white/90 dark:bg-slate-800 px-3 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-50 transition-colors cursor-pointer"
+      >
+        {{ loading ? $t('Refreshing...') : $t('Refresh List') }}
+      </button>
+    </div>
+  </div>
+
+  <!-- Section 2: Dismissible error and success banners -->
+  <alert-banner :message="errorMessage" @close="errorMessage = ''"></alert-banner>
+  <alert-banner type="success" :message="successMessage" @close="successMessage = ''"></alert-banner>
+
+  <!-- Section 3: Admin-only CUCM Rolling Enrollment settings & shared profile/media-source selector -->
+  <auto-enrollment-panel v-if="auth.user?.role === 'admin'" ref="autoPanelRef" v-model:selected-profile-uuid="selectedProfileUuid" v-model:selected-media-source="selectedMediaSource" @updated="loadEmployees" @error="showError" @success="showSuccess"></auto-enrollment-panel>
+
+  <!-- Section 4: Admin & Supervisor cosine-similarity duplicate voiceprint collision alert box -->
+  <voiceprint-duplicates-box v-if="auth.user?.role === 'admin' || auth.user?.role === 'supervisor'" ref="duplicatesBoxRef" @count-changed="duplicatesCount = $event" @merged="loadEmployees" @error="showError" @success="showSuccess"></voiceprint-duplicates-box>
+
+  <!-- Section 5: Search, enrollment status filter, former employees & Shadow Mode toggles, and bulk Start/Stop button -->
+  <div class="rounded-2xl bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm p-3 shadow-xs border border-slate-200/80 dark:border-slate-800 transition-colors duration-200">
+    <div class="flex flex-wrap items-center gap-2.5">
+      <!-- Debounced search input (`searchQuery`) -->
+      <div class="flex-1 min-w-[220px]">
+        <input
+          v-model.trim="searchQuery"
+          type="search"
+          :placeholder="$t('Search by full name, CUCM login, email, department or extension...')"
+          :aria-label="$t('Search employees')"
+          class="w-full h-9 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition-colors"
+        />
+      </div>
+
+      <!-- Enrollment lifecycle status filter (`statusFilter`) -->
+      <div class="relative w-60">
+        <select
+          v-model="statusFilter"
+          :aria-label="$t('Filter by biometrics status')"
+          class="w-full h-9 appearance-none rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 pl-3.5 pr-9 text-xs text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition-colors cursor-pointer"
+        >
+          <option value="">{{ $t('Status: all') }}</option>
+          <option value="enrolled">{{ $t('Status: voiceprint enrolled') }}</option>
+          <option value="enrolling">{{ $t('Status: enrollment in progress') }}</option>
+          <option value="pending">{{ $t('Status: awaiting voiceprint') }}</option>
+          <option value="permanent">{{ $t('Status: permanent recording') }}</option>
+        </select>
+        <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-slate-400">
+          <svg xmlns="http://w3.org" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+          </svg>
+        </span>
+      </div>
+
+      <!-- Toggle to include deactivated/former employees (`includeInactive`) -->
+      <label class="h-9 inline-flex items-center gap-2 px-3 rounded-xl border border-slate-300/80 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/70 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer select-none">
+        <input type="checkbox" v-model="includeInactive" class="rounded border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-blue-600 focus:ring-blue-500/30" />
+        <span>{{ $t('Show former employees') }}</span>
+      </label>
+
+      <!-- Admin-only Shadow Mode checkbox (`shadowModeEnabled`): collects voiceprint silently without biometric speaker overrides -->
+      <label
+        v-if="auth.user?.role === 'admin'"
+        class="h-9 inline-flex items-center gap-2 px-3 rounded-xl border border-amber-300/80 dark:border-amber-700/70 bg-amber-50/70 dark:bg-amber-950/30 text-xs font-medium text-amber-800 dark:text-amber-300 cursor-pointer select-none"
+        :title="$t('Collect voiceprints from near_end only without substituting names into transcripts until enrollment completes')"
+      >
+        <input type="checkbox" v-model="shadowModeEnabled" class="rounded border-amber-400 dark:border-amber-600 bg-white dark:bg-slate-800 text-amber-600 focus:ring-amber-500/30" />
+        <span>{{ $t('Shadow Mode') }}</span>
+      </label>
+
+      <!-- Admin-only bulk Start/Stop enrollment action button (`bulkActionState` in biometricsView.js) -->
+      <button
+        v-if="auth.user?.role === 'admin'"
+        type="button"
+        @click="executeBulkEnrollmentAction"
+        :disabled="!bulkActionState.enabled || bulkProcessing"
+        :class="bulkActionState.mode === 'stop'
+          ? 'bg-rose-600 hover:bg-rose-500 text-white shadow-xs'
+          : 'bg-blue-600 hover:bg-blue-500 text-white shadow-xs'"
+        class="h-9 px-4 rounded-xl text-xs font-semibold disabled:opacity-40 transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+      >
+        <span v-if="bulkProcessing" class="inline-block w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+        <span>{{ bulkProcessing ? $t('Executing...') : bulkActionState.label }}</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Section 6: Paginated employees & voiceprint progress table (`EmployeesTable` component) -->
+  <employees-table
+    :employees="employees"
+    :total="total"
+    :limit="limit"
+    :offset="offset"
+    :loading="loading"
+    :selected-ids="selectedEmployeeIds"
+    :is-all-selected="isAllVisibleSelected"
+    :is-admin="auth.user?.role === 'admin'"
+    :sort-indicator="sortIndicator"
+    :format-status="formatEnrollmentStatus"
+    @toggle-select-all="toggleSelectAllVisible"
+    @toggle-select="toggleSelectEmployee"
+    @sort="toggleSort"
+    @prev-page="prevPage"
+    @next-page="nextPage"
+    @go-to-page="goToPage"
+  ></employees-table>
+</div>

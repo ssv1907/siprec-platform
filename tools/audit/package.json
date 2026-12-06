@@ -1,0 +1,19 @@
+{
+  "name": "siprec-platform-audit",
+  "version": "1.0.0",
+  "private": true,
+  "type": "commonjs",
+  "description": "Автономный статический аудитор кода, зависимостей и схемы БД для SIPREC AI Platform",
+  "scripts": {
+    "check": "node run-test.js --all",
+    "orphans": "node run-test.js --orphans"
+  },
+  "dependencies": {
+    "typescript": "^5.8.2"
+  },
+  "devDependencies": {
+    "@types/node": "latest",
+    "typedoc": "^0.28.20",
+    "typedoc-plugin-mermaid": "^1.12.0"
+  }
+}

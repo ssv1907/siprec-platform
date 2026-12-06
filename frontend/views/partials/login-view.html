@@ -1,0 +1,92 @@
+<!-- frontend/views/partials/login-view.html -->
+<!-- Copyright 2026 Sergey Sergeev -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+<!--
+  Vue 3 x-template partial (`#tpl-login-view`) for `LoginView` (`LoginView.js`, `/login` route).
+  Full-viewport centered sign-in card rendered when the user is unauthenticated:
+  - Card header: Application logo (`logo.png` with automatic SVG fallback), title, Active Directory
+    sign-in subtitle, and a standalone UI locale switcher (`$i18n.setLocale`) so users can switch
+    languages before logging in.
+  - Credentials form (`@submit.prevent="submitLogin"`):
+      1. Username / email input (`v-model.trim="username"`).
+      2. Password input (`v-model="password"`).
+      3. Inline authentication error banner (`v-if="errorMessage"`).
+      4. Submit button (`disabled` while `submitting` is true).
+-->
+<div class="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 px-4 transition-colors duration-200">
+  <!-- Centered authentication card -->
+  <div class="w-full max-w-md rounded-2xl bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm border border-slate-200/80 dark:border-slate-800 shadow-2xl p-8 transition-colors duration-200">
+    <!-- Card header: Brand logo, title, and pre-login interface language selector -->
+    <div class="flex items-center justify-between gap-3 mb-6 pb-5 border-b border-slate-200/80 dark:border-slate-800">
+      <div class="flex items-center gap-3.5 min-w-0">
+        <img
+          src="/js/logo.png"
+          onerror="
+            this.onerror = null
+            this.src = '/js/logo.svg'
+          "
+          alt="SIPREC AI"
+          class="h-9 w-auto object-contain shrink-0"
+        />
+        <div class="border-l border-slate-200/80 dark:border-slate-800 pl-3.5 min-w-0">
+          <h1 class="text-lg font-bold tracking-tight text-slate-900 dark:text-white leading-tight">SIPREC AI</h1>
+          <p class="text-xs text-slate-500 dark:text-slate-400 truncate">{{ $t('Sign in with Active Directory account') }}</p>
+        </div>
+      </div>
+
+      <!-- Interface language dropdown (`ru`, `en`, `es`, etc.) -->
+      <select
+        :value="$i18n.state.locale"
+        @focus="$i18n.refreshLocales()"
+        @change="$i18n.setLocale($event.target.value)"
+        :title="$t('Interface language')"
+        aria-label="Interface language"
+        class="h-8 rounded-lg border border-slate-200/80 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2 text-xs font-semibold text-slate-700 dark:text-slate-200 focus:border-blue-500 focus:outline-none cursor-pointer shrink-0"
+      >
+        <option v-for="loc in $i18n.locales.value" :key="loc.code" :value="loc.code">{{ loc.label }}</option>
+      </select>
+    </div>
+
+    <!-- Local / Active Directory credentials form (`submitLogin` in LoginView.js) -->
+    <form @submit.prevent="submitLogin" class="space-y-4">
+      <!-- Login / email field (`username` ref) -->
+      <div>
+        <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">{{ $t('Username (mail or login)') }}</label>
+        <input
+          v-model.trim="username"
+          type="text"
+          required
+          autocomplete="username"
+          placeholder="john.doe"
+          class="w-full h-10 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition-colors"
+        />
+      </div>
+
+      <!-- Password field (`password` ref) -->
+      <div>
+        <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">{{ $t('Password') }}</label>
+        <input
+          v-model="password"
+          type="password"
+          required
+          autocomplete="current-password"
+          placeholder="••••••••••••"
+          class="w-full h-10 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition-colors"
+        />
+      </div>
+
+      <!-- Authentication failure callout (`errorMessage` ref) -->
+      <div v-if="errorMessage" class="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800/80 text-rose-700 dark:text-rose-200 text-xs">{{ errorMessage }}</div>
+
+      <!-- Submit button (disabled during in-flight `/api/auth/login` request) -->
+      <button
+        type="submit"
+        :disabled="submitting"
+        class="w-full h-10 inline-flex items-center justify-center rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 px-4 text-sm font-medium text-white shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 dark:focus:ring-offset-slate-900 transition-colors cursor-pointer"
+      >
+        {{ submitting ? $t('Verifying credentials...') : $t('Sign In') }}
+      </button>
+    </form>
+  </div>
+</div>

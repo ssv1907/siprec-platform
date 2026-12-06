@@ -1,0 +1,50 @@
+<!-- frontend/views/partials/employee-endpoint-badges.html -->
+<!-- Copyright 2026 Sergey Sergeev -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+<!--
+  Vue 3 x-template partial (`#tpl-employee-endpoint-badges`) for `EmployeeEndpointBadges` (`employeeEndpointBadges.js`).
+  Embedded inside `employees-table.html` to render each employee's CUCM SIP line appearances (`endpoints` prop):
+  - Empty state: Displays `"No assigned lines"` when the employee has no synchronized CUCM endpoints.
+  - Line list (`<ul v-else>`): Renders one fixed-width aligned row per endpoint (`ep`) containing:
+      1. Directory Number (`ep.dn || ep.directoryNumber`).
+      2. CUCM Device Name (`ep.deviceName`, e.g., `SEP...` or `CSF...`).
+      3. Assigned CUCM Recording Profile badge (`ep.recProfileName` or `"No profile"`).
+      4. CUCM Recording Option (`Number(ep.recFlag)`: `1` = `Rec ON`, `2` = `Selective`, `0` = `OFF`).
+      5. Preferred Recording Media Source (`Number(ep.recMediaSource)`: `2` = `Phone` BiB, `1` = `Gateway`, `0` = `—`).
+      6. Optional `"Rolling"` pill when `ep.isRecOverridden` is true (temporary enrollment recording active).
+      7. Optional `"CUCM Error"` warning badge with hover tooltip (`ep.lastSyncError`) if AXL update failed.
+-->
+<div v-if="!endpoints || endpoints.length === 0" class="text-[11px] text-slate-400 dark:text-slate-500">{{ $t('No assigned lines') }}</div>
+
+<ul v-else class="space-y-1">
+  <li v-for="ep in endpoints" :key="ep.id" class="flex items-center gap-1.5 text-[11px] whitespace-nowrap">
+    <!-- Directory Number (extension) -->
+    <span class="inline-block w-[8ch] text-center font-mono font-semibold bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 px-1 py-0.5 rounded border border-slate-200/80 dark:border-slate-700 shrink-0"> {{ ep.dn || ep.directoryNumber }} </span>
+
+    <!-- CUCM Device Name (SEP / CSF / BOT / TCT) -->
+    <span class="inline-block w-[15ch] font-mono text-slate-700 dark:text-slate-300 shrink-0" :title="ep.deviceName"> {{ ep.deviceName }} </span>
+
+    <!-- CUCM Recording Profile name badge -->
+    <span v-if="ep.recProfileName || ep.recProfileUuid" class="inline-block px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/60 text-[10px] font-medium shrink-0" :title="ep.recProfileUuid || ''">
+      {{ ep.recProfileName || $t('Profile') }}
+    </span>
+    <span v-else class="inline-block px-2 py-0.5 rounded bg-slate-100/70 dark:bg-slate-800/60 text-slate-400 dark:text-slate-500 border border-slate-200/60 dark:border-slate-700/60 text-[10px] shrink-0"> {{ $t('No profile') }} </span>
+
+    <!-- CUCM Recording Flag (`1` = Automatic/Rec ON, `2` = Selective, `0` = Disabled/OFF) -->
+    <span v-if="Number(ep.recFlag) === 1" class="inline-block w-[11ch] text-center px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70 text-[10px] font-semibold shrink-0">{{ $t('Rec ON') }}</span>
+    <span v-else-if="Number(ep.recFlag) === 2" class="inline-block w-[11ch] text-center px-1.5 py-0.5 rounded bg-sky-100 dark:bg-sky-950/70 text-sky-800 dark:text-sky-300 border border-sky-200 dark:border-sky-800/70 text-[10px] font-medium shrink-0">{{ $t('Selective') }}</span>
+    <span v-else class="inline-block w-[11ch] text-center px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200/80 dark:border-slate-700 text-[10px] shrink-0">{{ $t('OFF') }}</span>
+
+    <!-- CUCM Preferred Media Source (`2` = Phone Built-in-Bridge, `1` = Gateway) -->
+    <span v-if="Number(ep.recMediaSource) === 2" class="inline-block w-[8ch] text-center px-1.5 py-0.5 rounded bg-violet-100 dark:bg-violet-950/70 text-violet-800 dark:text-violet-300 border border-violet-200 dark:border-violet-800/70 text-[10px] font-medium shrink-0">{{ $t('Phone') }}</span>
+    <span v-else-if="Number(ep.recMediaSource) === 1" class="inline-block w-[8ch] text-center px-1.5 py-0.5 rounded bg-cyan-100 dark:bg-cyan-950/70 text-cyan-800 dark:text-cyan-300 border border-cyan-200 dark:border-cyan-800/70 text-[10px] font-medium shrink-0">{{ $t('Gateway') }}</span>
+    <span v-else class="inline-block w-[8ch] text-center px-1.5 py-0.5 rounded bg-slate-100/70 dark:bg-slate-800/60 text-slate-400 dark:text-slate-500 border border-slate-200/60 dark:border-slate-700/60 text-[10px] shrink-0">—</span>
+
+    <!-- Temporary Rolling Enrollment override marker (will be rolled back at 23:00 once enrolled) -->
+    <span v-if="ep.isRecOverridden" class="inline-block px-1.5 py-0.5 rounded bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border border-sky-200/80 dark:border-sky-800/60 text-[10px] font-medium shrink-0" :title="$t('Automatic voiceprint enrollment (rotation at 23:00)')">Rolling</span>
+
+    <!-- CUCM AXL synchronization error alert badge with full error message in `title` tooltip -->
+    <span v-if="ep.lastSyncError" class="inline-block px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800 text-[10px] font-semibold cursor-help shrink-0" :title="ep.lastSyncError">⚠ {{ $t('CUCM Error') }}</span>
+  </li>
+</ul>

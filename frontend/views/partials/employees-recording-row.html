@@ -1,0 +1,108 @@
+<!-- frontend/views/partials/employees-recording-row.html -->
+<!-- Copyright 2026 Sergey Sergeev -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+<!--
+  Vue 3 x-template partial (`#tpl-employees-recording-row`) for `EmployeesRecordingRow` (`employeesRecordingRow.js`).
+  Renders one employee row in the CUCM Line Recording management table (`/employees`):
+  - Row highlight (`rowHighlightStyle`): Tints the row amber/rose when an employee's lines have mixed
+    recording profiles, mixed media sources, or partial recording enabled (`isRowHighlighted`).
+  - Column 1 (admin-only): Master checkbox (`isAllChecked` / `isIndeterminate`) selecting all lines of this employee.
+  - Column 2: Employee full name and CUCM login (`emp.cucm_userid`).
+  - Column 3: Department and job title (`emp.department`, `emp.title`).
+  - Column 4: Per-endpoint list (`endpoints`) with individual line checkboxes, DN, device name, media source
+    (`Phone` vs `Gateway`), active recording badge (`Rec ON` / `Selective`), and CUCM AXL sync error tooltip.
+  - Column 5: Deduplicated CUCM Recording Profile pills (`uniqueProfiles`).
+  - Column 6: Aggregated employee recording status pill (`recordingSummary.state`: `on`, `partial`, `selective`, `off`).
+-->
+<tr :style="rowHighlightStyle" :class="isRowHighlighted ? 'hover:brightness-95 dark:hover:brightness-110' : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/40'" class="align-middle transition-colors">
+  <!-- Column 1 (Admin-only): Master tri-state checkbox selecting/deselecting all devices of this employee -->
+  <td v-if="isAdmin" class="px-3 py-2 w-9">
+    <input
+      v-if="endpoints.length > 0"
+      type="checkbox"
+      :checked="isAllChecked"
+      :indeterminate="isIndeterminate"
+      @change="$emit('toggle-select-employee', emp, $event.target.checked)"
+      class="rounded border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-blue-600 focus:ring-blue-500/30 cursor-pointer"
+      :title="$t('Select all devices of employee')"
+    />
+  </td>
+
+  <!-- Column 2: Employee full name and CUCM user ID -->
+  <td class="px-3 py-2 max-w-[240px]">
+    <div class="font-semibold text-slate-900 dark:text-slate-100 truncate" :title="emp.full_name">{{ emp.full_name }}</div>
+    <div class="text-[11px] text-slate-500 dark:text-slate-400 font-mono truncate">{{ emp.cucm_userid || '—' }}</div>
+  </td>
+
+  <!-- Column 3: Organizational department and job title -->
+  <td class="px-3 py-2 max-w-[260px]">
+    <div class="text-slate-800 dark:text-slate-200 truncate" :title="emp.department || ''">{{ emp.department || '—' }}</div>
+    <div class="text-[11px] text-slate-500 dark:text-slate-400 truncate" :title="emp.title || ''">{{ emp.title || '—' }}</div>
+  </td>
+
+  <!-- Column 4: Per-device/line list with individual selection checkboxes and CUCM line attributes -->
+  <td class="px-3 py-2">
+    <div v-if="endpoints.length === 0" class="text-[11px] text-slate-400 dark:text-slate-500">{{ $t('No assigned lines') }}</div>
+    <ul v-else class="space-y-1">
+      <li v-for="ep in endpoints" :key="ep.id" class="flex items-center gap-1.5 text-[11px] whitespace-nowrap">
+        <!-- Individual line checkbox (admin-only, synced with `selectedEndpointIds`) -->
+        <input
+          v-if="isAdmin"
+          type="checkbox"
+          :checked="selectedEndpointIds.includes(ep.id)"
+          @change="$emit('toggle-select-endpoint', ep.id, $event.target.checked)"
+          class="w-3.5 h-3.5 rounded border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-blue-600 focus:ring-blue-500/30 cursor-pointer shrink-0"
+        />
+
+        <!-- Extension / Directory Number -->
+        <span class="inline-block w-[8ch] text-center font-mono font-semibold bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 px-1 py-0.5 rounded border border-slate-200/80 dark:border-slate-700 shrink-0">{{ ep.dn || ep.directoryNumber }}</span>
+
+        <!-- CUCM Device Name -->
+        <span class="inline-block w-[15ch] font-mono text-slate-700 dark:text-slate-300 shrink-0" :title="ep.deviceName">{{ ep.deviceName }}</span>
+
+        <!-- Preferred Media Source (`2` = Phone BiB, `1` = Gateway) -->
+        <span v-if="Number(ep.recMediaSource) === 2" class="inline-block w-[8ch] text-center px-1.5 py-0.5 rounded bg-violet-100 dark:bg-violet-950/70 text-violet-800 dark:text-violet-300 border border-violet-200 dark:border-violet-800/70 text-[10px] font-medium shrink-0">{{ $t('Phone') }}</span>
+        <span v-else-if="Number(ep.recMediaSource) === 1" class="inline-block w-[8ch] text-center px-1.5 py-0.5 rounded bg-cyan-100 dark:bg-cyan-950/70 text-cyan-800 dark:text-cyan-300 border border-cyan-200 dark:border-cyan-800/70 text-[10px] font-medium shrink-0">{{ $t('Gateway') }}</span>
+        <span v-else class="inline-block w-[8ch] text-center px-1.5 py-0.5 rounded bg-slate-100/70 dark:bg-slate-800/60 text-slate-400 dark:text-slate-500 border border-slate-200/60 dark:border-slate-700/60 text-[10px] shrink-0">—</span>
+
+        <!-- Line recording option badge (`1` = Rec ON, `2` = Selective) -->
+        <span v-if="Number(ep.recFlag) === 1" class="inline-block px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60 text-[10px] font-semibold shrink-0">{{ $t('Rec ON') }}</span>
+        <span v-else-if="Number(ep.recFlag) === 2" class="inline-block px-1.5 py-0.5 rounded bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border border-sky-200/80 dark:border-sky-800/60 text-[10px] font-medium shrink-0">{{ $t('Selective') }}</span>
+
+        <!-- CUCM AXL sync failure indicator -->
+        <span v-if="ep.lastSyncError" class="inline-block px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800 text-[10px] font-semibold cursor-help shrink-0" :title="ep.lastSyncError">⚠ {{ $t('CUCM Error') }}</span>
+      </li>
+    </ul>
+  </td>
+
+  <!-- Column 5: Unique CUCM Recording Profile names assigned across this employee's lines -->
+  <td class="px-3 py-2 w-56">
+    <div v-if="uniqueProfiles.length > 0" class="flex flex-wrap items-center gap-1">
+      <span v-for="profName in uniqueProfiles" :key="profName" class="inline-block px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/60 text-[11px] font-medium truncate max-w-[210px]" :title="profName"> {{ profName }} </span>
+    </div>
+    <span v-else class="text-[11px] text-slate-400 dark:text-slate-500">{{ $t('No profile') }}</span>
+  </td>
+
+  <!-- Column 6: Aggregated employee-level recording status badge (`on`, `partial`, `selective`, `off`) -->
+  <td class="px-3 py-2 w-40 whitespace-nowrap">
+    <template v-if="recordingSummary.state === 'on'">
+      <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60">
+        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+        <span>{{ $t('Recording on') }}</span>
+      </span>
+    </template>
+    <template v-else-if="recordingSummary.state === 'partial'">
+      <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/60">
+        <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+        <span>{{ $t('Recording on') }} ({{ recordingSummary.activeCount }}/{{ recordingSummary.totalCount }})</span>
+      </span>
+    </template>
+    <template v-else-if="recordingSummary.state === 'selective'">
+      <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-sky-100 dark:bg-sky-950/70 text-sky-800 dark:text-sky-300 border border-sky-200/80 dark:border-sky-800/60"> {{ $t('Selective') }} </span>
+    </template>
+    <template v-else>
+      <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200/80 dark:border-slate-700"> {{ $t('Recording off') }} </span>
+    </template>
+  </td>
+</tr>

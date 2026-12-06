@@ -1,0 +1,40 @@
+<!-- frontend/views/partials/header-health.html -->
+<!-- Copyright 2026 Sergey Sergeev -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+<!--
+  Eta sub-partial included inside `system-header.html` (desktop subsystem telemetry strip).
+  Binds directly to `health` (`healthStore` polled every 15s) and `statusDotClass()` in `SystemHeader` (`SystemHeader.js`):
+  - Hidden on viewports narrower than `lg` (`hidden lg:flex`).
+  - Displays four compact status pills (`DB`, `SIPREC`, `Whisper`, `LLM`) with color-coded status dots
+    (`'ok'` -> emerald, `'degraded'` -> amber, `'down'` -> rose) and hover tooltips (`health.details.*`).
+-->
+<div class="hidden lg:flex items-center gap-1.5 text-[11px] shrink-0">
+  <!-- PostgreSQL database liveness pill -->
+  <div class="inline-flex items-center gap-1 bg-slate-100/80 dark:bg-slate-800/80 px-2 py-1 rounded-md border border-slate-200/80 dark:border-slate-700/80 whitespace-nowrap" :title="health.details.db || 'PostgreSQL 18'">
+    <span class="w-1.5 h-1.5 rounded-full shrink-0" :class="statusDotClass(health.services.db)"></span>
+    <span class="text-slate-500 dark:text-slate-400">DB:</span>
+    <span class="font-semibold text-slate-800 dark:text-slate-200">{{ health.services.db === 'ok' ? 'OK' : health.services.db }}</span>
+  </div>
+
+  <!-- Drachtio SIP + FreeSWITCH RTP recording bridge status pill -->
+  <div class="inline-flex items-center gap-1 bg-slate-100/80 dark:bg-slate-800/80 px-2 py-1 rounded-md border border-slate-200/80 dark:border-slate-700/80 whitespace-nowrap" :title="health.details.siprec || 'Drachtio + FreeSWITCH'">
+    <span class="w-1.5 h-1.5 rounded-full shrink-0" :class="statusDotClass(health.services.siprec)"></span>
+    <span class="text-slate-500 dark:text-slate-400">SIPREC:</span>
+    <span class="font-semibold text-slate-800 dark:text-slate-200">{{ health.services.siprec === 'ok' ? 'OK' : health.services.siprec }}</span>
+  </div>
+
+  <!-- Local Whisper / External ASR engine status pill -->
+  <div class="inline-flex items-center gap-1 bg-slate-100/80 dark:bg-slate-800/80 px-2 py-1 rounded-md border border-slate-200/80 dark:border-slate-700/80 whitespace-nowrap" :title="health.details.whisper || 'Whisper ASR'">
+    <span class="w-1.5 h-1.5 rounded-full shrink-0" :class="statusDotClass(health.services.whisper)"></span>
+    <span class="text-slate-500 dark:text-slate-400">Whisper:</span>
+    <span class="font-semibold text-slate-800 dark:text-slate-200">{{ health.services.whisper === 'ok' ? 'OK' : health.services.whisper }}</span>
+  </div>
+
+  <!-- Llama GGUF summarization & protocol engine status pill -->
+  <div class="inline-flex items-center gap-1 bg-slate-100/80 dark:bg-slate-800/80 px-2 py-1 rounded-md border border-slate-200/80 dark:border-slate-700/80 whitespace-nowrap" :title="health.details.llama || 'Gemma-2 LLM'">
+    <span class="w-1.5 h-1.5 rounded-full shrink-0" :class="statusDotClass(health.services.llama)"></span>
+    <span class="text-slate-500 dark:text-slate-400">LLM:</span>
+    <span class="font-semibold text-slate-800 dark:text-slate-200">{{ health.services.llama === 'ok' ? 'OK' : health.services.llama }}</span>
+  </div>
+</div>

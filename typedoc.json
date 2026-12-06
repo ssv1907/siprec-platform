@@ -1,0 +1,19 @@
+{
+  "$schema": "https://typedoc.org/schema.json",
+  "name": "SIPREC AI Platform",
+  "entryPointStrategy": "expand",
+  "entryPoints": [
+    "backend",
+    "frontend/public/js",
+    "mailsender",
+    "tools"
+  ],
+  "exclude": [
+    "**/node_modules/**"
+  ],
+  "tsconfig": "./tsconfig.json",
+  "plugin": [
+    "typedoc-plugin-mermaid"
+  ],
+  "out": "./docs/api"
+}

@@ -1,0 +1,34 @@
+<!-- frontend/views/partials/admin-ai-settings.html -->
+<!-- Copyright 2026 Sergey Sergeev -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+<!--
+  Eta sub-partial included inside `admin-view.html` (top AI configuration card).
+  Binds directly to `AdminView` (`adminView.js`):
+  - Header bar with section title, live-reload notice, and "Save AI Settings" button (`saveAiSettings`,
+    disabled while `aiSaving` or `aiLoading` is true).
+  - Responsive 3-column grid embedding the three AI subsystem configuration cards via Eta `include`:
+    1. `admin-ai-asr-card.html`: Whisper model & External GPU ASR burst routing rules.
+    2. `admin-ai-biometrics-card.html`: Sherpa-ONNX voice biometrics & Rolling Enrollment toggle.
+    3. `admin-ai-llm-card.html`: Llama summary/protocol model & translation language settings.
+-->
+<section class="rounded-2xl bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden transition-colors duration-200">
+  <!-- Section header bar with title and Save button (`saveAiSettings` in adminView.js) -->
+  <div class="px-5 py-3.5 bg-slate-50/80 dark:bg-slate-800/60 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+    <div class="flex items-center gap-2.5">
+      <span class="w-2.5 h-2.5 rounded-full bg-indigo-500 ring-4 ring-indigo-200 dark:ring-indigo-500/20"></span>
+      <div>
+        <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-200">{{ $t('AI Engines, Models & Voice Biometrics Control') }}</h3>
+        <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{{ $t('Changes take effect for all new calls without restarting the platform') }}</p>
+      </div>
+    </div>
+
+    <!-- Saves `aiForm` to `PUT /api/settings/ai` without requiring service restart -->
+    <button type="button" @click="saveAiSettings" :disabled="aiSaving || aiLoading" class="h-9 inline-flex items-center justify-center rounded-xl bg-blue-600 hover:bg-blue-700 px-4 text-xs font-semibold text-white shadow-sm disabled:opacity-50 transition-colors cursor-pointer">
+      {{ aiSaving ? $t('Saving...') : $t('Save AI Settings') }}
+    </button>
+  </div>
+
+  <!-- Three-column grid composing ASR, Biometrics, and LLM sub-cards -->
+  <div class="p-5 grid grid-cols-1 lg:grid-cols-3 gap-4 text-xs"><%~ include('./admin-ai-asr-card.html') %> <%~ include('./admin-ai-biometrics-card.html') %> <%~ include('./admin-ai-llm-card.html') %></div>
+</section>

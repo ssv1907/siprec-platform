@@ -1,0 +1,49 @@
+<!-- frontend/views/partials/call-details-participants.html -->
+<!-- Copyright 2026 Sergey Sergeev -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+<!--
+  Eta sub-partial included inside `call-details-modal.html`.
+  Renders the list of resolved call participants (`details.participants` in `CallDetailsModal`):
+  - Top line per participant:
+      * Left: Display name, optional SIP AOR (`p.sip_aor`), CUCM device name (`p.device_name`),
+        shared-phone guest tag (`p.speaker_label` starting with `'с тел.'`), and `'Former employee'` warning pill.
+      * Right: Identification source badge (`formatParticipantSource(p)`: SIPREC, CMS, Biometrics + score)
+        and total speaking time (`formatSpeechSec(p.speech_duration_sec)`).
+  - Bottom callout: If `p.speaker_label` starts with `'candidates:'` (gray-zone biometric match),
+    displays a yellow hint listing the top candidate employee matches (`p.speaker_label.slice(11)`).
+-->
+<div>
+  <!-- Section heading with participant count -->
+  <h4 class="text-xs uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400 mb-2">{{ $t('Participants') }} ({{ details.participants.length }})</h4>
+
+  <!-- Participant rows container -->
+  <div class="rounded-xl border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/40 divide-y divide-slate-200/80 dark:divide-slate-700/80 overflow-hidden">
+    <div v-for="p in details.participants" :key="p.id" class="px-4 py-2.5 text-xs space-y-1">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="font-semibold text-slate-900 dark:text-white">{{ p.display_name || p.speaker_label }}</span>
+          <span v-if="p.sip_aor" class="text-slate-500 dark:text-slate-400 font-mono">({{ p.sip_aor }})</span>
+          <span v-if="p.device_name" class="inline-flex items-center px-1.5 py-0.5 rounded-md font-mono text-[10px] font-medium bg-slate-100 text-slate-700 border border-slate-200/80 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700">{{ p.device_name }}</span>
+
+          <!-- Shared-desk / guest caller tag when an unregistered speaker used a colleague's phone -->
+          <span v-if="p.speaker_label && p.speaker_label.startsWith('с тел.')" class="inline-flex items-center px-2 py-0.5 rounded-lg text-[11px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-200/80 dark:bg-indigo-500/10 dark:text-indigo-300 dark:border-indigo-500/30"> {{ p.speaker_label }} </span>
+
+          <!-- Former employee compliance indicator -->
+          <span v-if="p.is_former_employee" class="inline-flex items-center px-2 py-0.5 rounded-lg text-[11px] font-medium bg-amber-50 text-amber-800 border border-amber-200/80 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800/60"> {{ $t('Former employee') }} </span>
+        </div>
+
+        <!-- Recognition method badge (`SIPREC`, `CMS`, `Biometrics`) + speaking duration -->
+        <div class="flex items-center gap-2">
+          <span class="inline-flex items-center px-2 py-0.5 rounded-lg text-[11px] font-medium bg-blue-50 text-blue-700 border border-blue-200/80 dark:bg-blue-500/10 dark:text-blue-300 dark:border-blue-500/30"> {{ formatParticipantSource(p) }} </span>
+          <span class="font-mono text-slate-600 dark:text-slate-300">{{ $t('Speech:') }} {{ formatSpeechSec(p.speech_duration_sec) }}</span>
+        </div>
+      </div>
+
+      <!-- Gray-zone biometric similarity hint (`candidates:...` prefix stripped via `.slice(11)`) -->
+      <div v-if="p.speaker_label && p.speaker_label.startsWith('candidates:')" class="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50/70 dark:bg-amber-950/40 px-2.5 py-1 rounded-lg border border-amber-200/70 dark:border-amber-800/50">
+        {{ $t('Possible voice matches:') }} <strong class="font-medium">{{ p.speaker_label.slice(11) }}</strong>
+      </div>
+    </div>
+  </div>
+</div>

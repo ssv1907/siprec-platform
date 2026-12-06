@@ -1,0 +1,32 @@
+<!-- frontend/views/partials/admin-ai-biometrics-card.html -->
+<!-- Copyright 2026 Sergey Sergeev -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+<!--
+  Eta sub-partial included inside `admin-view.html` (`2. Speaker Identification` card).
+  Binds directly to `aiForm.biometricsEnabled` in `AdminView` (`adminView.js`):
+  - Enables or disables Sherpa-ONNX 256-dim voiceprint speaker identification and Rolling Enrollment
+    across both the AI worker pipeline and the 23:00 nightly CUCM rotation job.
+-->
+<div class="p-4 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 flex flex-col justify-between gap-4">
+  <div class="space-y-3">
+    <!-- Card header -->
+    <div class="text-[11px] font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+      2. {{ $t('Speaker Identification') }}
+    </div>
+
+    <!-- Master toggle checkbox synced with `aiForm.biometricsEnabled` -->
+    <label class="flex items-start justify-between gap-3 cursor-pointer">
+      <div>
+        <div class="font-semibold text-slate-900 dark:text-white">{{ $t('Voice Biometrics & Rolling Enrollment') }}</div>
+        <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">{{ $t('Automatic speaker recognition by voiceprints and rolling profile enrollment') }}</p>
+      </div>
+      <input type="checkbox" v-model="aiForm.biometricsEnabled" class="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600 cursor-pointer shrink-0" />
+    </label>
+  </div>
+
+  <!-- Explanatory footer describing runtime voiceprint matching & centroid updates -->
+  <div class="pt-3 border-t border-slate-200/80 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">
+    {{ $t('Matches call participants against enrolled voiceprints and updates embeddings automatically.') }}
+  </div>
+</div>

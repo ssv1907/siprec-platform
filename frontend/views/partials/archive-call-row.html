@@ -1,0 +1,108 @@
+<!-- frontend/views/partials/archive-call-row.html -->
+<!-- Copyright 2026 Sergey Sergeev -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+<!--
+  Vue 3 x-template partial (`#tpl-archive-call-row`) for `ArchiveCallRow` (`archiveCallRow.js`).
+  Renders a clickable row in the Call Archive table (`@click="$emit('select', call.id)"`):
+  - Column 1: Database call ID (`#call.id`).
+  - Column 2: Start timestamp, `caller_dn -> callee_dn`, and optional "Former employee involved" warning badge.
+  - Column 3: Call topology badge (`1-on-1 Call`, `Ad-Hoc Conference`, `Conference`) and CMS/Bridge media resource URI.
+  - Column 4: Audio duration and WAV/MP3 file size.
+  - Column 5: Identified participants list (`participantsSummary`) with SIP device names and recognition badges.
+  - Column 6: Three-state status/summary cell:
+      1. `queued` / `processing`: Live animated stage pill (`currentStageText · liveStageTimer`) + completed stages.
+      2. `failed`: Error badge and truncated `call.error_message`.
+      3. `completed`: Single-line summary preview, eye-icon action button, and per-stage timing telemetry
+         (highlighting `external_gpu` ASR in purple vs local Whisper).
+-->
+<tr @click="$emit('select', call.id)" class="align-top transition-colors cursor-pointer hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
+  <!-- Column 1: Numeric call ID -->
+  <td class="px-4 py-3.5 text-xs font-mono font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap">#{{ call.id }}</td>
+
+  <!-- Column 2: Call start time, caller -> callee DNs, and former-employee compliance flag -->
+  <td class="px-4 py-3.5 text-xs whitespace-nowrap">
+    <div class="font-semibold text-slate-900 dark:text-white">{{ formattedStartTime }}</div>
+    <div class="text-slate-600 dark:text-slate-400 font-mono mt-0.5">{{ call.caller_dn || '?' }} → {{ call.callee_dn || '?' }}</div>
+    <div v-if="call.has_former_employee" class="mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-medium bg-amber-50 text-amber-800 border border-amber-200/80 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800/60">{{ $t('Former employee involved') }}</div>
+  </td>
+
+  <!-- Column 3: Call type pill (`1on1` vs `adhoc`/`conference`) and bridge/CMS room URI -->
+  <td class="px-4 py-3.5 text-xs whitespace-nowrap">
+    <span
+      :class="call.call_type === 'adhoc' || call.call_type === 'conference'
+        ? 'bg-indigo-50 text-indigo-700 border-indigo-200/80 dark:bg-indigo-500/10 dark:text-indigo-300 dark:border-indigo-500/30'
+        : 'bg-slate-100 text-slate-700 border-slate-200/80 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'"
+      class="inline-flex items-center px-2.5 py-0.5 rounded-lg text-[11px] font-medium border"
+    >
+      {{ callTypeLabel }}
+    </span>
+    <div v-if="mediaResourceLabel" class="mt-1">
+      <span class="inline-flex items-center px-2 py-0.5 rounded-md font-mono text-[10px] font-medium bg-indigo-50/70 text-indigo-700 border border-indigo-200/70 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-800/60" :title="$t('Media resource')"> {{ mediaResourceLabel }} </span>
+    </div>
+  </td>
+
+  <!-- Column 4: Formatted audio duration (`MM:SS`) and file size (`KB`/`MB`) -->
+  <td class="px-4 py-3.5 text-xs whitespace-nowrap">
+    <div class="font-mono font-semibold text-slate-900 dark:text-white">{{ formattedDuration }}</div>
+    <div class="text-slate-500 dark:text-slate-400 mt-0.5">{{ $t('Size:') }} {{ formattedFileSize }}</div>
+  </td>
+
+  <!-- Column 5: Resolved speakers (`participantsSummary` computed in archiveCallRow.js) -->
+  <td class="px-4 py-3.5 text-xs">
+    <div v-if="participantsSummary.length === 0" class="text-slate-400 dark:text-slate-500">{{ $t('Participants not identified') }}</div>
+    <div v-else class="space-y-1.5">
+      <div v-for="item in participantsSummary" :key="item.key" class="flex flex-wrap items-center gap-1.5">
+        <span class="font-semibold text-slate-900 dark:text-white">{{ item.name }}</span>
+        <span v-if="item.deviceName" class="inline-flex items-center px-1.5 py-0.5 rounded-md font-mono text-[10px] font-medium bg-slate-100 text-slate-700 border border-slate-200/80 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700">{{ item.deviceName }}</span>
+        <span class="inline-flex items-center px-2 py-0.5 rounded-lg text-[11px] font-medium bg-blue-50 text-blue-700 border border-blue-200/80 dark:bg-blue-500/10 dark:text-blue-300 dark:border-blue-500/30"> {{ item.badge }} </span>
+      </div>
+    </div>
+  </td>
+
+  <!-- Column 6: Processing progress, failure diagnostics, or completed summary preview + stage timings -->
+  <td class="px-4 py-3.5 text-xs max-w-md min-w-0">
+    <!-- State 1: Call is queued or actively running through the AI worker pipeline -->
+    <template v-if="call.status === 'queued' || call.status === 'processing'">
+      <span class="inline-flex items-center gap-2 text-xs text-amber-800 dark:text-amber-300 bg-amber-50/90 dark:bg-amber-950/50 border border-amber-200/80 dark:border-amber-800/60 px-3 py-1 rounded-lg">
+        <span class="w-2 h-2 rounded-full bg-amber-500 ring-4 ring-amber-200 dark:ring-amber-500/20 animate-pulse shrink-0"></span>
+        <span> {{ currentStageText }} · <strong class="font-mono">{{ liveStageTimer }}</strong> </span>
+      </span>
+
+      <div v-if="completedStageTimings.length > 0" class="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5 font-mono">
+        {{ $t('Done:') }}
+        <span v-for="(st, idx) in completedStageTimings" :key="st.key"> {{ st.label }} {{ st.sec }}{{ $t('s') }}<template v-if="idx < completedStageTimings.length - 1"> · </template> </span>
+      </div>
+    </template>
+
+    <!-- State 2: Background pipeline failed (`call.status === 'failed'`) -->
+    <template v-else-if="call.status === 'failed'">
+      <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-rose-50 text-rose-700 border border-rose-200/80 dark:bg-rose-500/10 dark:text-rose-300 dark:border-rose-500/30">
+        <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
+        <span>{{ $t('Processing error') }}</span>
+      </span>
+      <div class="text-slate-600 dark:text-slate-400 truncate mt-1" :title="call.error_message || ''">{{ call.error_message || $t('Background pipeline failure') }}</div>
+    </template>
+
+    <!-- State 3: Completed call (`call.status === 'completed'`) with summary snippet & stage timings -->
+    <template v-else>
+      <div class="flex items-center justify-between gap-2 min-w-0">
+        <p class="text-sm text-slate-700 dark:text-slate-200 truncate flex-1 min-w-0" :title="previewText">{{ previewText }}</p>
+        <span :title="$t('Open call record')" class="shrink-0 p-1.5 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/60 rounded-lg border border-blue-200/80 dark:border-blue-800/60 transition-colors">
+          <svg xmlns="http://www.w3.org" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+          </svg>
+        </span>
+      </div>
+
+      <!-- Per-stage execution durations (`diarization`, `biometrics`, `asr`, `llm_summary`); purple indicates External GPU ASR -->
+      <div v-if="completedStageTimings.length > 0" class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 font-mono">
+        <span v-for="(st, idx) in completedStageTimings" :key="st.key"
+          ><span :class="st.provider === 'external_gpu' ? 'text-purple-600 dark:text-purple-400 font-semibold' : ''" :title="st.provider === 'external_gpu' ? $t('External GPU ASR') : (st.key === 'asr' ? $t('Local Whisper') : '')">{{ st.label }}: {{ st.sec }}{{ $t('s') }}</span
+          ><template v-if="idx < completedStageTimings.length - 1"> · </template></span
+        >
+      </div>
+    </template>
+  </td>
+</tr>

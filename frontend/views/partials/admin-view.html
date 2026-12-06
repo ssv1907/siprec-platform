@@ -1,0 +1,21 @@
+<!-- frontend/views/partials/admin-view.html -->
+<!-- Copyright 2026 Sergey Sergeev -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+<!--
+  Vue 3 x-template partial (`#tpl-admin-view`) for `AdminView` (`adminView.js`, `/admin` route).
+  Composes the Administration page from three vertical blocks:
+  1. `admin-header.html`: Page title and global error/success `<alert-banner>` feedback callouts.
+  2. `admin-ai-settings.html`: AI runtime settings card (Whisper, Biometrics, Llama).
+  3. `<users-management-box>`: RBAC user accounts, Active Directory user search, and supervisor-controller hierarchy.
+-->
+<div class="w-full max-w-[1800px] mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-5">
+  <!-- Page heading + global alert banners (`errorMessage` / `successMessage`) -->
+  <%~ include('./admin-header.html') %>
+
+  <!-- Live AI engines & models configuration panel (`aiForm`) -->
+  <%~ include('./admin-ai-settings.html') %>
+
+  <!-- RBAC user list, AD lookup form, and supervisor-to-controller assignment widget -->
+  <users-management-box :users="users" :creating="creatingUser" :busy-user-id="busyUserId" @create-user="handleCreateUser" @update-user="handleUpdateUser" @delete-user="handleDeleteUser"></users-management-box>
+</div>

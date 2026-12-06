@@ -1,0 +1,17 @@
+.env
+.env.*
+!.env.example
+node_modules/
+models/
+storage/
+logs/
+certs/
+frontend/public/js/logo.png
+*.wav
+*.ogg
+*.mp3
+*.bin
+*.onnx
+*.gguf
+docs/api/
+docs/api/

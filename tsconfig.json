@@ -1,0 +1,44 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "paths": {
+      "drachtio-srf": [
+        "./backend/globals.d.ts"
+      ],
+      "vue": [
+        "./frontend/globals.d.ts"
+      ],
+      "vue-router": [
+        "./frontend/globals.d.ts"
+      ],
+      "*": [
+        "./backend/node_modules/*",
+        "./mailsender/node_modules/*",
+        "./tools/audit/node_modules/*"
+      ]
+    },
+    "checkJs": true,
+    "allowJs": true,
+    "noEmit": true,
+    "strict": false,
+    "noImplicitAny": false,
+    "maxNodeModuleJsDepth": 0,
+    "skipLibCheck": true,
+    "resolveJsonModule": true
+  },
+  "include": [
+    "backend/**/*.d.ts",
+    "backend/**/*.js",
+    "frontend/**/*.d.ts",
+    "frontend/public/js/**/*.js",
+    "mailsender/**/*.js",
+    "db/**/*.js",
+    "tools/**/*.js"
+  ],
+  "exclude": [
+    "node_modules",
+    "**/node_modules/*"
+  ]
+}

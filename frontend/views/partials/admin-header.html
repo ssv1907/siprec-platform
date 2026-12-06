@@ -1,0 +1,20 @@
+<!-- frontend/views/partials/admin-header.html -->
+<!-- Copyright 2026 Sergey Sergeev -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+<!--
+  Eta sub-partial included at the top of `admin-view.html`.
+  Renders the Administration page heading/subtitle and mounts two dismissible `<alert-banner>`
+  components bound to `errorMessage` and `successMessage` in `AdminView` (`adminView.js`).
+-->
+<div class="space-y-4">
+  <!-- Section title and subtitle -->
+  <div>
+    <h2 class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">{{ $t('Administration & Access Control') }}</h2>
+    <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{{ $t('AI pipeline configuration, Active Directory roles and supervisor hierarchy') }}</p>
+  </div>
+
+  <!-- Dismissible error and success feedback callouts -->
+  <alert-banner :message="errorMessage" @close="errorMessage = ''"></alert-banner>
+  <alert-banner type="success" :message="successMessage" @close="successMessage = ''"></alert-banner>
+</div>

@@ -1,0 +1,46 @@
+<!-- frontend/views/partials/call-details-transcript.html -->
+<!-- Copyright 2026 Sergey Sergeev -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+<!--
+  Eta sub-partial included inside `call-details-modal.html`.
+  Renders the interactive, time-synced call transcript (`details.segments` in `CallDetailsModal`):
+  - Header showing total recognized utterances (`details.segments.length`).
+  - Empty state box when no speech utterances were recognized.
+  - Scrollable utterance list (`max-h-80 overflow-y-auto`):
+      * Clicking any row seeks the modal's `<audio>` player to `seg.start_sec` (`@click="seekAudioTo(seg.start_sec)"`).
+      * Active row highlight (`isSegmentActive(seg)`) follows `currentAudioTime` during playback.
+      * Displays timestamp (`formatSpeechSec`), speaker name, optional `overlap` / `low confidence` badges,
+        and the utterance text (`seg.edited_text || seg.raw_asr_text`).
+-->
+<div>
+  <!-- Section heading with total utterance count -->
+  <h4 class="text-xs uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400 mb-2">{{ $t('Transcript') }} ({{ details.segments.length }} {{ $t('utterances · click an utterance to seek audio') }})</h4>
+
+  <!-- Empty state when `details.segments` has no recognized utterances -->
+  <div v-if="details.segments.length === 0" class="p-4 text-xs text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 rounded-xl">{{ $t('No recognized speech utterances.') }}</div>
+
+  <!-- Scrollable list of clickable, playback-synced transcript utterances -->
+  <div v-else class="rounded-xl border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/40 divide-y divide-slate-200/80 dark:divide-slate-700/80 max-h-80 overflow-y-auto">
+    <div
+      v-for="seg in details.segments"
+      :key="seg.id"
+      @click="seekAudioTo(seg.start_sec)"
+      :class="isSegmentActive(seg) ? 'bg-blue-100/80 dark:bg-blue-950/60 ring-1 ring-inset ring-blue-400/50' : 'hover:bg-blue-50/60 dark:hover:bg-blue-950/30'"
+      class="px-4 py-2.5 text-xs cursor-pointer flex items-start gap-3 transition-colors"
+    >
+      <!-- Utterance start timestamp (`MM:SS`) -->
+      <span class="font-mono text-blue-600 dark:text-blue-400 font-medium whitespace-nowrap pt-0.5"> {{ formatSpeechSec(seg.start_sec) }} </span>
+
+      <!-- Speaker name, acoustic quality badges, and recognized speech text -->
+      <div class="flex-1 min-w-0">
+        <div class="font-semibold text-slate-900 dark:text-white flex flex-wrap items-center gap-1.5">
+          <span>{{ seg.speaker_name || $t('Speaker') }}</span>
+          <span v-if="seg.is_overlap" class="text-[11px] font-normal px-1.5 py-0.2 rounded bg-amber-100/80 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300">{{ $t('overlap') }}</span>
+          <span v-if="seg.is_low_confidence" class="text-[11px] font-normal px-1.5 py-0.2 rounded bg-slate-200/80 dark:bg-slate-700 text-slate-600 dark:text-slate-300">{{ $t('low confidence') }}</span>
+        </div>
+        <div class="text-slate-700 dark:text-slate-200 leading-relaxed mt-0.5">{{ seg.edited_text || seg.raw_asr_text }}</div>
+      </div>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,279 @@
+<!-- frontend/views/partials/users-management-box.html -->
+<!-- Copyright 2026 Sergey Sergeev -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+<section class="rounded-2xl bg-white/90 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-visible">
+  <div class="px-5 py-3.5 bg-slate-50/80 dark:bg-slate-800/60 border-b border-slate-200/80 dark:border-slate-800 rounded-t-2xl flex flex-wrap items-center justify-between gap-2">
+    <div class="flex items-center gap-2.5">
+      <span class="w-2.5 h-2.5 rounded-full bg-blue-500 ring-4 ring-blue-200 dark:ring-blue-500/20"></span>
+      <h3 class="text-xs font-semibold tracking-wider uppercase text-slate-700 dark:text-slate-200">{{ $t('Users, Supervisors & Controllers Hierarchy (AD)') }}</h3>
+    </div>
+    <span class="text-xs text-slate-500 dark:text-slate-400">{{ $t('Select user from Active Directory and assign controllers to supervisors') }}</span>
+  </div>
+
+  <div class="p-4 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-900/40">
+    <form @submit.prevent="createUser" class="grid grid-cols-1 md:grid-cols-12 gap-2.5 text-xs">
+      <div class="relative md:col-span-6">
+        <input
+          v-model.trim="adQuery"
+          @focus="adResults.length > 0 && (adDropdownOpen = true)"
+          type="text"
+          :placeholder="$t('Search Active Directory by name, login or email...')"
+          class="w-full h-10 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 pl-3.5 pr-8 text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:border-blue-500 focus:outline-none"
+        />
+        <button v-if="adQuery" type="button" @click="clearAdSelection" class="absolute inset-y-0 right-2.5 flex items-center text-slate-400 hover:text-slate-600 cursor-pointer">×</button>
+
+        <div v-if="adDropdownOpen" class="absolute left-0 right-0 mt-1 max-h-60 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl z-40 divide-y divide-slate-100 dark:divide-slate-800">
+          <div v-if="adSearching" class="px-3.5 py-2.5 text-xs text-slate-500">{{ $t('Searching Active Directory...') }}</div>
+          <div v-else-if="adResults.length === 0" class="px-3.5 py-2.5 text-xs text-slate-500">{{ $t('No matching Active Directory accounts found') }}</div>
+          <button v-for="item in adResults" :key="item.username" type="button" @click="selectAdUser(item)" class="w-full text-left px-3.5 py-2 hover:bg-blue-50 dark:hover:bg-blue-950/60 cursor-pointer">
+            <div class="font-semibold text-xs text-slate-900 dark:text-white">{{ item.fullName || item.username }} <span class="font-mono text-[11px] font-normal text-blue-600 dark:text-blue-400">({{ item.username }})</span></div>
+            <div v-if="item.department || item.email" class="text-[11px] text-slate-500 truncate">{{ [item.department, item.email].filter(Boolean).join(' · ') }}</div>
+          </button>
+        </div>
+      </div>
+
+      <div class="md:col-span-4">
+        <select v-model="newUser.role" class="w-full h-10 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-sm text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:outline-none cursor-pointer">
+          <option value="controller">{{ $t('Controller (controller)') }}</option>
+          <option value="supervisor">{{ $t('Supervisor (supervisor)') }}</option>
+          <option value="admin">{{ $t('Administrator (admin)') }}</option>
+        </select>
+      </div>
+
+      <div class="md:col-span-2">
+        <button type="submit" :disabled="creating || !newUser.username" class="w-full h-10 inline-flex items-center justify-center rounded-xl bg-blue-600 px-4 text-xs font-medium text-white shadow-sm hover:bg-blue-700 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer">
+          {{ creating ? $t('Adding...') : $t('Add from AD') }}
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <div class="overflow-x-auto">
+    <table class="w-full divide-y divide-slate-200/80 dark:divide-slate-800 text-sm text-left">
+      <thead class="bg-slate-50/80 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 font-semibold text-xs uppercase tracking-wider">
+        <tr>
+          <th class="px-4 py-3">{{ $t('User') }}</th>
+          <th class="px-4 py-3 w-44">{{ $t('Role') }}</th>
+          <th class="px-4 py-3">{{ $t('Managed Controllers / Supervisor') }}</th>
+          <th class="px-4 py-3 w-32">{{ $t('Status') }}</th>
+          <th class="px-4 py-3 w-44 text-right">{{ $t('Action') }}</th>
+        </tr>
+      </thead>
+
+      <tbody v-if="users.length > 0" class="divide-y divide-slate-200/80 dark:divide-slate-800 text-xs">
+        <tr v-for="u in users" :key="u.id" class="align-top hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
+          <td class="px-4 py-3">
+            <div class="font-semibold text-sm text-slate-900 dark:text-white">{{ u.full_name || u.username }}</div>
+            <div class="text-slate-500 font-mono mt-0.5">{{ u.username }}</div>
+          </td>
+
+          <td class="px-4 py-3">
+            <select
+              :value="u.role"
+              @change="$emit('update-user', { id: u.id, role: $event.target.value })"
+              :disabled="busyUserId === u.id || isLastActiveAdmin(u)"
+              :title="isLastActiveAdmin(u) ? $t('Cannot block or demote the only active administrator') : ''"
+              class="w-40 h-9 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs font-medium disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+            >
+              <option value="controller">controller</option>
+              <option value="supervisor">supervisor</option>
+              <option value="admin">admin</option>
+            </select>
+          </td>
+
+          <!-- frontend/views/partials/users-management-box.html -->
+          <!-- Copyright 2026 Sergey Sergeev -->
+          <!-- SPDX-License-Identifier: Apache-2.0 -->
+
+          <!--
+  Vue 3 x-template partial (`#tpl-users-management-box`) for `UsersManagementBox` (`usersManagementBox.js`).
+  Embedded inside `admin-view.html` to manage platform RBAC accounts and supervisor-controller bindings:
+  - Top bar: Section title and usage hint.
+  - Add User from Active Directory form (`@submit.prevent="createUser"`):
+      * Debounced AD autocomplete search input (`adQuery`) with dropdown popover (`adDropdownOpen`, `adResults`).
+      * Initial RBAC role selector (`newUser.role`: `'controller'`, `'supervisor'`, `'admin'`).
+      * Submit button (`"Add from AD"`, disabled until an AD user is chosen).
+  - RBAC Users & Hierarchy Table (`users` prop):
+      * User name + login, inline role dropdown (`update-user`), role-specific hierarchy cell
+        (assign/unassign controllers for supervisors, assigned supervisor badge for controllers,
+        or `"Full platform access"` for admins), active/blocked status pill, and Block/Delete action buttons
+        protected by `isLastActiveAdmin(u)`.
+-->
+          <section class="rounded-2xl bg-white/90 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-visible">
+            <!-- Section header bar -->
+            <div class="px-5 py-3.5 bg-slate-50/80 dark:bg-slate-800/60 border-b border-slate-200/80 dark:border-slate-800 rounded-t-2xl flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5">
+                <span class="w-2.5 h-2.5 rounded-full bg-blue-500 ring-4 ring-blue-200 dark:ring-blue-500/20"></span>
+                <h3 class="text-xs font-semibold tracking-wider uppercase text-slate-700 dark:text-slate-200">{{ $t('Users, Supervisors & Controllers Hierarchy (AD)') }}</h3>
+              </div>
+              <span class="text-xs text-slate-500 dark:text-slate-400">{{ $t('Select user from Active Directory and assign controllers to supervisors') }}</span>
+            </div>
+
+            <!-- Active Directory user lookup & role assignment form (`createUser` in usersManagementBox.js) -->
+            <div class="p-4 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-900/40">
+              <form @submit.prevent="createUser" class="grid grid-cols-1 md:grid-cols-12 gap-2.5 text-xs">
+                <!-- Debounced AD search input (`adQuery`) with clear button (`clearAdSelection`) and autocomplete popover -->
+                <div class="relative md:col-span-6">
+                  <input
+                    v-model.trim="adQuery"
+                    @focus="adResults.length > 0 && (adDropdownOpen = true)"
+                    type="text"
+                    :placeholder="$t('Search Active Directory by name, login or email...')"
+                    class="w-full h-10 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 pl-3.5 pr-8 text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:border-blue-500 focus:outline-none"
+                  />
+                  <button v-if="adQuery" type="button" @click="clearAdSelection" class="absolute inset-y-0 right-2.5 flex items-center text-slate-400 hover:text-slate-600 cursor-pointer">×</button>
+
+                  <!-- Autocomplete search results dropdown (`adDropdownOpen`) -->
+                  <div v-if="adDropdownOpen" class="absolute left-0 right-0 mt-1 max-h-60 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl z-40 divide-y divide-slate-100 dark:divide-slate-800">
+                    <div v-if="adSearching" class="px-3.5 py-2.5 text-xs text-slate-500">{{ $t('Searching Active Directory...') }}</div>
+                    <div v-else-if="adResults.length === 0" class="px-3.5 py-2.5 text-xs text-slate-500">{{ $t('No matching Active Directory accounts found') }}</div>
+                    <button v-for="item in adResults" :key="item.username" type="button" @click="selectAdUser(item)" class="w-full text-left px-3.5 py-2 hover:bg-blue-50 dark:hover:bg-blue-950/60 cursor-pointer">
+                      <div class="font-semibold text-xs text-slate-900 dark:text-white">{{ item.fullName || item.username }} <span class="font-mono text-[11px] font-normal text-blue-600 dark:text-blue-400">({{ item.username }})</span></div>
+                      <div v-if="item.department || item.email" class="text-[11px] text-slate-500 truncate">{{ [item.department, item.email].filter(Boolean).join(' · ') }}</div>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Initial RBAC role selector (`newUser.role`) -->
+                <div class="md:col-span-4">
+                  <select v-model="newUser.role" class="w-full h-10 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-sm text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:outline-none cursor-pointer">
+                    <option value="controller">{{ $t('Controller (controller)') }}</option>
+                    <option value="supervisor">{{ $t('Supervisor (supervisor)') }}</option>
+                    <option value="admin">{{ $t('Administrator (admin)') }}</option>
+                  </select>
+                </div>
+
+                <!-- Submit button (`disabled` until an AD account is selected via `selectAdUser`) -->
+                <div class="md:col-span-2">
+                  <button type="submit" :disabled="creating || !newUser.username" class="w-full h-10 inline-flex items-center justify-center rounded-xl bg-blue-600 px-4 text-xs font-medium text-white shadow-sm hover:bg-blue-700 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer">
+                    {{ creating ? $t('Adding...') : $t('Add from AD') }}
+                  </button>
+                </div>
+              </form>
+            </div>
+            <!-- Registered platform users & supervisor-controller bindings table -->
+            <div class="overflow-x-auto">
+              <table class="w-full divide-y divide-slate-200/80 dark:divide-slate-800 text-sm text-left">
+                <thead class="bg-slate-50/80 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 font-semibold text-xs uppercase tracking-wider">
+                  <tr>
+                    <th class="px-4 py-3">{{ $t('User') }}</th>
+                    <th class="px-4 py-3 w-44">{{ $t('Role') }}</th>
+                    <th class="px-4 py-3">{{ $t('Managed Controllers / Supervisor') }}</th>
+                    <th class="px-4 py-3 w-32">{{ $t('Status') }}</th>
+                    <th class="px-4 py-3 w-44 text-right">{{ $t('Action') }}</th>
+                  </tr>
+                </thead>
+
+                <!-- User rows (`users` prop) -->
+                <tbody v-if="users.length > 0" class="divide-y divide-slate-200/80 dark:divide-slate-800 text-xs">
+                  <tr v-for="u in users" :key="u.id" class="align-top hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
+                    <!-- Column 1: Display full name and username/login -->
+                    <td class="px-4 py-3">
+                      <div class="font-semibold text-sm text-slate-900 dark:text-white">{{ u.full_name || u.username }}</div>
+                      <div class="text-slate-500 font-mono mt-0.5">{{ u.username }}</div>
+                    </td>
+
+                    <!-- Column 2: Inline RBAC role dropdown (`controller` | `supervisor` | `admin`); locked for last active admin -->
+                    <td class="px-4 py-3">
+                      <select
+                        :value="u.role"
+                        @change="$emit('update-user', { id: u.id, role: $event.target.value })"
+                        :disabled="busyUserId === u.id || isLastActiveAdmin(u)"
+                        :title="isLastActiveAdmin(u) ? $t('Cannot block or demote the only active administrator') : ''"
+                        class="w-40 h-9 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs font-medium disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                      >
+                        <option value="controller">controller</option>
+                        <option value="supervisor">supervisor</option>
+                        <option value="admin">admin</option>
+                      </select>
+                    </td>
+
+                    <!-- Column 3: Role-dependent hierarchy cell -->
+                    <td class="px-4 py-3">
+                      <!-- Branch A (Supervisor): Removable subordinate controller chips + "+ Assign controller..." dropdown -->
+                      <template v-if="u.role === 'supervisor'">
+                        <div class="space-y-1.5">
+                          <div v-if="getSubordinates(u.id).length > 0" class="flex flex-wrap gap-1.5">
+                            <span v-for="sub in getSubordinates(u.id)" :key="sub.id" class="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-0.5 rounded-lg text-[11px] font-medium bg-blue-50 text-blue-700 border border-blue-200/80 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800/60">
+                              <span>{{ sub.full_name || sub.username }}</span>
+                              <button type="button" @click="unassignController(sub.id)" :disabled="busyUserId === sub.id" :title="$t('Unassign controller')" class="w-4 h-4 rounded hover:bg-blue-200/70 dark:hover:bg-blue-800/70 cursor-pointer">×</button>
+                            </span>
+                          </div>
+                          <div v-else class="text-slate-400">{{ $t('No assigned controllers') }}</div>
+
+                          <select
+                            v-if="getAvailableControllersForSupervisor(u.id).length > 0"
+                            value=""
+                            @change="assignControllerToSupervisor(u.id, $event.target.value); $event.target.value = ''"
+                            class="h-8 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 text-[11px] cursor-pointer"
+                          >
+                            <option value="">+ {{ $t('Assign controller to supervisor...') }}</option>
+                            <option v-for="ctrl in getAvailableControllersForSupervisor(u.id)" :key="ctrl.id" :value="ctrl.id">{{ ctrl.full_name || ctrl.username }} ({{ ctrl.username }})</option>
+                          </select>
+                        </div>
+                      </template>
+
+                      <!-- Branch B (Controller): Shows assigned supervisor pill or unassigned placeholder -->
+                      <template v-else-if="u.role === 'controller'">
+                        <span v-if="u.supervisor_full_name || u.supervisor_username" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                          {{ $t('Supervisor:') }} <strong>{{ u.supervisor_full_name || u.supervisor_username }}</strong>
+                        </span>
+                        <span v-else class="text-slate-400">{{ $t('No supervisor assigned') }}</span>
+                      </template>
+
+                      <!-- Branch C (Administrator): Full platform visibility -->
+                      <span v-else class="text-slate-400">{{ $t('Full platform access') }}</span>
+                    </td>
+
+                    <!-- Column 4: Account active/blocked status badge (`u.is_active`) -->
+                    <td class="px-4 py-3 whitespace-nowrap">
+                      <span
+                        :class="u.is_active ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-500/10 dark:text-emerald-300' : 'bg-rose-50 text-rose-700 border-rose-200/80 dark:bg-rose-500/10 dark:text-rose-300'"
+                        class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border"
+                      >
+                        <span class="w-1.5 h-1.5 rounded-full" :class="u.is_active ? 'bg-emerald-500' : 'bg-rose-500'"></span>
+                        <span>{{ u.is_active ? $t('Active') : $t('Blocked') }}</span>
+                      </span>
+                    </td>
+
+                    <!-- Column 5: Block/Unblock toggle and Delete button (`confirmDelete`); disabled for last active admin -->
+                    <td class="px-4 py-3 whitespace-nowrap text-right">
+                      <div class="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          @click="$emit('update-user', { id: u.id, isActive: !u.is_active })"
+                          :disabled="busyUserId === u.id || isLastActiveAdmin(u)"
+                          :title="isLastActiveAdmin(u) ? $t('Cannot block or demote the only active administrator') : ''"
+                          class="h-9 inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-800 px-3 text-xs font-medium disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                        >
+                          {{ u.is_active ? $t('Block') : $t('Unblock') }}
+                        </button>
+                        <button
+                          type="button"
+                          @click="confirmDelete(u)"
+                          :disabled="busyUserId === u.id || isLastActiveAdmin(u)"
+                          :title="isLastActiveAdmin(u) ? $t('Cannot block or demote the only active administrator') : $t('Delete user')"
+                          class="h-9 w-9 inline-flex items-center justify-center rounded-xl border border-rose-200/80 dark:border-rose-800/60 bg-rose-50/70 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 hover:bg-rose-600 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                </tbody>
+
+                <!-- Empty state placeholder row -->
+                <tbody v-else>
+                  <tr>
+                    <td colspan="5" class="px-4 py-10 text-center text-sm text-slate-500">{{ $t('No users added yet.') }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>

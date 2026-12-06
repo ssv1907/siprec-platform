@@ -1,0 +1,42 @@
+<!-- frontend/views/partials/call-details-protocol.html -->
+<!-- Copyright 2026 Sergey Sergeev -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+<!--
+  Eta sub-partial included inside `call-details-modal.html`.
+  Renders the AI-generated call summary and structured meeting protocol (`details.call.summary_markdown`
+  and `protocolTopics` / `protocolAgreements` / `protocolActionItems` computed in `CallDetailsModal`):
+  1. Main prose summary block (`whitespace-pre-line` preserves paragraph breaks).
+  2. Conditional Topics pill list (`protocolTopics.join(', ')`).
+  3. Conditional Agreements bulleted list (`protocolAgreements`).
+  4. Conditional Action Items bulleted list (`protocolActionItems` — handles both plain strings and `{ task, assignee }` objects).
+-->
+<div class="space-y-2.5">
+  <!-- Section heading -->
+  <h4 class="text-xs uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400">{{ $t('Summary & Protocol (Llama)') }}</h4>
+
+  <!-- Narrative summary text (`details.call.summary_markdown`) -->
+  <div class="p-4 bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 rounded-xl text-sm text-slate-800 dark:text-slate-200 leading-relaxed whitespace-pre-line">{{ details.call.summary_markdown || $t('Summary was not generated.') }}</div>
+
+  <!-- Comma-separated discussion topics (`protocolTopics` array from `protocol_json.topics`) -->
+  <div v-if="protocolTopics.length > 0" class="text-xs bg-slate-50/70 dark:bg-slate-800/40 px-4 py-2.5 rounded-xl border border-slate-200/80 dark:border-slate-700/80">
+    <span class="font-semibold text-slate-700 dark:text-slate-300">{{ $t('Topics:') }}</span>
+    <span class="text-slate-600 dark:text-slate-300 ml-1">{{ protocolTopics.join(', ') }}</span>
+  </div>
+
+  <!-- Bulleted list of reached agreements (`protocolAgreements` array from `protocol_json.agreements`) -->
+  <div v-if="protocolAgreements.length > 0" class="text-xs bg-slate-50/70 dark:bg-slate-800/40 px-4 py-2.5 rounded-xl border border-slate-200/80 dark:border-slate-700/80">
+    <div class="font-semibold text-slate-700 dark:text-slate-300">{{ $t('Agreements:') }}</div>
+    <ul class="list-disc list-inside text-slate-600 dark:text-slate-300 mt-1 space-y-0.5">
+      <li v-for="(item, idx) in protocolAgreements" :key="idx">{{ item }}</li>
+    </ul>
+  </div>
+
+  <!-- Bulleted list of follow-up tasks (`protocolActionItems` from `protocol_json.actionItems`) -->
+  <div v-if="protocolActionItems.length > 0" class="text-xs bg-slate-50/70 dark:bg-slate-800/40 px-4 py-2.5 rounded-xl border border-slate-200/80 dark:border-slate-700/80">
+    <div class="font-semibold text-slate-700 dark:text-slate-300">{{ $t('Action Items:') }}</div>
+    <ul class="list-disc list-inside text-slate-600 dark:text-slate-300 mt-1 space-y-0.5">
+      <li v-for="(item, idx) in protocolActionItems" :key="idx">{{ typeof item === 'string' ? item : `${item.task || item.title || JSON.stringify(item)}${item.assignee ? ` — ${item.assignee}` : ''}` }}</li>
+    </ul>
+  </div>
+</div>

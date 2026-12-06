@@ -1,0 +1,103 @@
+<!-- frontend/views/partials/auto-enrollment-panel.html -->
+<!-- Copyright 2026 Sergey Sergeev -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+<!--
+  Vue 3 x-template partial (`#tpl-auto-enrollment-panel`) for `AutoEnrollmentPanel` (`autoEnrollmentPanel.js`).
+  Embedded at the top of `biometrics-view.html` to configure CUCM 15 Rolling Enrollment:
+  - Top bar: Auto-mode status dot (`settings.autoEnabled`), active enrolling employee counter (`settings.activeEnrollingCount`),
+    and the `Auto-queue` checkbox.
+  - Bottom control strip:
+      1. CUCM Recording Profile selector (`selectedProfileUuid`, emits `update:selectedProfileUuid`).
+      2. Preferred Media Source selector (`2` = Phone BiB, `1` = Gateway, emits `update:selectedMediaSource`).
+      3. Concurrent enrollment slot limit (`settings.maxConcurrent`, clamped `1..50`).
+      4. "Save" button (`saveSettings` -> `PUT /api/employees/auto-enrollment`).
+-->
+<section class="rounded-2xl bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden transition-colors duration-200">
+  <!-- Top header bar: status indicator, active slots pill, and Auto-queue toggle -->
+  <div class="px-4 py-2 bg-slate-50/80 dark:bg-slate-800/60 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+    <div class="flex items-center gap-2">
+      <span class="w-2 h-2 rounded-full shrink-0" :class="settings.autoEnabled ? 'bg-emerald-500 ring-4 ring-emerald-200 dark:ring-emerald-500/20' : 'bg-slate-400 dark:bg-slate-500'"></span>
+      <h3 class="text-xs font-semibold tracking-wider uppercase text-slate-600 dark:text-slate-300">Rolling Enrollment (CUCM 15)</h3>
+      <span class="hidden sm:inline text-[11px] text-slate-400 dark:text-slate-500">· {{ $t('line rotation at 23:00') }}</span>
+    </div>
+
+    <div class="flex items-center gap-3 text-xs">
+      <!-- Live count of employees currently in `'enrolling'` status -->
+      <span class="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-200/70 dark:bg-slate-700/70 text-slate-700 dark:text-slate-200 border border-slate-300/60 dark:border-slate-600/60">
+        <span class="text-slate-500 dark:text-slate-400">{{ $t('Active slots:') }}</span>
+        <strong class="font-mono font-semibold text-blue-600 dark:text-blue-400">{{ settings.activeEnrollingCount }}</strong>
+      </span>
+
+      <!-- Enables/disables automatic background slot filling (`settings.autoEnabled`) -->
+      <label class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer select-none">
+        <input v-model="settings.autoEnabled" type="checkbox" class="rounded border-slate-300 dark:border-slate-600 accent-blue-600" />
+        <span>{{ $t('Auto-queue') }}</span>
+      </label>
+    </div>
+  </div>
+
+  <!-- Horizontal controls row: CUCM Recording Profile, Media Source, Concurrency Limit, and Save -->
+  <div class="px-4 py-2.5 flex flex-wrap lg:flex-nowrap items-center gap-2.5 text-xs">
+    <!-- CUCM Recording Profile dropdown (`recordingProfiles` loaded via `/api/cucm/recording-profiles`) -->
+    <div class="relative flex-1 min-w-[220px]">
+      <select
+        :value="selectedProfileUuid"
+        @change="$emit('update:selectedProfileUuid', $event.target.value)"
+        aria-label="Recording Profile CUCM 15"
+        title="Recording Profile CUCM 15"
+        class="w-full h-8 appearance-none rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 pl-3 pr-8 text-xs text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition-colors cursor-pointer"
+      >
+        <option value="">{{ $t('Recording Profile: not selected') }}</option>
+        <option v-for="prof in recordingProfiles" :key="prof.uuid" :value="prof.uuid">{{ $t('Profile:') }} {{ prof.name }}</option>
+      </select>
+      <span class="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-slate-400">
+        <svg xmlns="http://www.w3.org" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+        </svg>
+      </span>
+    </div>
+
+    <!-- CUCM Preferred Media Source (`2` = Phone BiB, `1` = Gateway) -->
+    <div class="relative w-full sm:w-56 shrink-0">
+      <select
+        :value="selectedMediaSource"
+        @change="$emit('update:selectedMediaSource', Number($event.target.value))"
+        :aria-label="$t('Media source')"
+        :title="$t('Media source (Recording mode)')"
+        class="w-full h-8 appearance-none rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 pl-3 pr-8 text-xs text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition-colors cursor-pointer"
+      >
+        <option :value="2">{{ $t('Media: Phone (BiB)') }}</option>
+        <option :value="1">{{ $t('Media: Gateway') }}</option>
+      </select>
+      <span class="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-slate-400">
+        <svg xmlns="http://www.w3.org" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+        </svg>
+      </span>
+    </div>
+
+    <!-- Maximum simultaneous enrolling employees (`settings.maxConcurrent`, 1..50) -->
+    <div class="inline-flex items-center gap-1.5 shrink-0" :title="$t('Maximum concurrently enrolling employees')">
+      <span class="text-slate-500 dark:text-slate-400 whitespace-nowrap">{{ $t('Limit:') }}</span>
+      <input
+        v-model.number="settings.maxConcurrent"
+        type="number"
+        min="1"
+        max="50"
+        :aria-label="$t('Max concurrent enrollments')"
+        class="w-16 h-8 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 text-xs text-center font-mono text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition-colors"
+      />
+    </div>
+
+    <!-- Persists auto-enrollment configuration via `saveSettings` -->
+    <button
+      type="button"
+      @click="saveSettings"
+      :disabled="saving"
+      class="h-8 inline-flex items-center justify-center rounded-lg bg-blue-600 px-3.5 text-xs font-medium text-white shadow-sm hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 whitespace-nowrap transition-colors cursor-pointer shrink-0 ml-auto lg:ml-0"
+    >
+      {{ saving ? $t('Saving...') : $t('Save') }}
+    </button>
+  </div>
+</section>

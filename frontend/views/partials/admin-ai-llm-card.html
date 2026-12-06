@@ -1,0 +1,51 @@
+<!-- frontend/views/partials/admin-ai-llm-card.html -->
+<!-- Copyright 2026 Sergey Sergeev -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+<!--
+  Eta sub-partial included inside `admin-view.html` (`3. Protocol & Summary (LLM)` card).
+  Binds directly to `aiForm`, `llmModels`, and `supportedLanguages` in `AdminView` (`adminView.js`):
+  - Master toggle (`aiForm.llmEnabled`) enabling or disabling post-ASR Llama summarization & protocol extraction.
+  - GGUF model dropdown (`aiForm.llmModel`, disabled when `llmEnabled` is false).
+  - Optional protocol translation toggle (`aiForm.translationEnabled`) and target language selector
+    (`aiForm.translationTargetLang`, disabled unless both `llmEnabled` and `translationEnabled` are true).
+-->
+<div class="p-4 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 flex flex-col justify-between gap-3">
+  <div class="space-y-3">
+    <!-- Card header -->
+    <div class="text-[11px] font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">3. {{ $t('Protocol & Summary (LLM)') }}</div>
+
+    <!-- Master LLM enable/disable checkbox (`aiForm.llmEnabled`) -->
+    <label class="flex items-start justify-between gap-3 cursor-pointer">
+      <div>
+        <div class="font-semibold text-slate-900 dark:text-white">{{ $t('Meeting Protocol & Summary Generation (LLM)') }}</div>
+        <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{{ $t('Generate call summary, topics, agreements and action items after transcription') }}</p>
+      </div>
+      <input type="checkbox" v-model="aiForm.llmEnabled" class="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600 cursor-pointer shrink-0" />
+    </label>
+
+    <!-- Local Llama GGUF model selector (populated from `/api/settings/ai -> llmModels`) -->
+    <div class="space-y-1.5">
+      <label class="block font-semibold text-slate-800 dark:text-slate-200">{{ $t('Protocol Generation Model (LLM)') }}</label>
+      <select v-model="aiForm.llmModel" :disabled="!aiForm.llmEnabled" class="w-full h-9 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs text-slate-900 dark:text-slate-100 disabled:opacity-50">
+        <option v-for="m in llmModels" :key="m.fileName" :value="m.fileName">{{ m.fileName }} <template v-if="m.sizeMb">({{ m.sizeMb }} MB)</template></option>
+        <!-- Fallback option if the models directory scan returned an empty list -->
+        <option v-if="llmModels.length === 0" :value="aiForm.llmModel">{{ aiForm.llmModel }}</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- Optional summary/protocol translation section -->
+  <div class="pt-3 border-t border-slate-200/80 dark:border-slate-800 space-y-2">
+    <!-- Translation enable checkbox (`aiForm.translationEnabled`) -->
+    <label class="flex items-center justify-between gap-3 cursor-pointer">
+      <span class="font-semibold text-slate-900 dark:text-white">{{ $t('Protocol & Summary Translation') }}</span>
+      <input type="checkbox" v-model="aiForm.translationEnabled" :disabled="!aiForm.llmEnabled" class="h-4 w-4 rounded border-slate-300 text-blue-600 disabled:opacity-50 cursor-pointer shrink-0" />
+    </label>
+
+    <!-- Target translation language dropdown (`aiForm.translationTargetLang`) -->
+    <select v-model="aiForm.translationTargetLang" :disabled="!aiForm.llmEnabled || !aiForm.translationEnabled" class="w-full h-9 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs text-slate-900 dark:text-slate-100 disabled:opacity-50">
+      <option v-for="(lang, idx) in supportedLanguages" :key="lang?.code || idx" :value="lang?.code || 'ru'">{{ lang?.label || lang?.code || 'English' }} ({{ String(lang?.code || 'ru').toUpperCase() }})</option>
+    </select>
+  </div>
+</div>
