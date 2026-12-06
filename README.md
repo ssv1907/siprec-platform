@@ -4,7 +4,7 @@
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache_2.0-blue?style=for-the-badge)](LICENSE) [![Node.js](https://img.shields.io/badge/Node.js-v26-brightgreen?style=for-the-badge&logo=node.js&logoColor=white)](https://nodejs.org) [![FFmpeg](https://img.shields.io/badge/FFmpeg-v6.1-blue?style=for-the-badge&logo=ffmpeg&logoColor=white)](https://ffmpeg.org) [![Whisper.cpp](https://img.shields.io/badge/Whisper.cpp-black?style=for-the-badge)](https://github.com/ggerganov/whisper.cpp) [![Llama.cpp](https://img.shields.io/badge/Llama.cpp-black?style=for-the-badge)](https://github.com/ggerganov/llama.cpp) [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-316192?style=for-the-badge&logo=postgresql&logoColor=white)](https://www.postgresql.org/) [![API Docs](https://img.shields.io/badge/API-Docs-blue?style=for-the-badge)](https://ssv1907.github.io/siprec-platform/)
 
-**Enterprise On-Premise Speech Analytics, Voice Biometrics & Call Recording Platform (RFC 7866) as Encrypted vs Non-Encrypted Phone Profiles**
+**Enterprise SIP-base On-Premise Speech Analytics, Voice Biometrics & Call Recording Platform (RFC 7866) as Encrypted vs Non-Encrypted Phone Profiles**
 > [!CAUTION]
 > **The first LDAP user who logs into the application automatically becomes an administrator.**
 > 
