@@ -41,7 +41,12 @@
 ---
 ### 4. Screenshots
 <img width="1696" height="901" alt="1out" src="https://github.com/user-attachments/assets/e3f8279f-2bf5-47a7-8685-0afd3f8b2199" />
+<img width="1673" height="790" alt="liveDashboardOut" src="https://github.com/user-attachments/assets/f64699c9-dc3b-4535-926a-d13bdca7ad98" />
 <img width="1709" height="828" alt="2out" src="https://github.com/user-attachments/assets/5ec06812-186a-4eb4-8cae-bc25df569065" />
+<img width="1677" height="790" alt="archiveDasboardOut" src="https://github.com/user-attachments/assets/15058590-c9f4-435b-9315-d44c37a02c61" />
+
+<img width="1677" height="791" alt="adminInterface" src="https://github.com/user-attachments/assets/56d931d3-5fdc-4e4f-b5d8-e5fbc30ef42d" />
+<img width="1675" height="787" alt="audiLogs" src="https://github.com/user-attachments/assets/aef464d2-0473-423d-b65e-2fd4ce55a711" />
 
 ---
 ### Architecture Overview
