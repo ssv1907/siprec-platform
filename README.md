@@ -47,6 +47,7 @@
 <img width="1677" height="788" alt="modal1out" src="https://github.com/user-attachments/assets/c9da8945-fa1d-4577-b7bf-fb097e0400bf" />
 <img width="1677" height="791" alt="adminInterface" src="https://github.com/user-attachments/assets/56d931d3-5fdc-4e4f-b5d8-e5fbc30ef42d" />
 <img width="1675" height="787" alt="audiLogs" src="https://github.com/user-attachments/assets/aef464d2-0473-423d-b65e-2fd4ce55a711" />
+<img width="1675" height="792" alt="systemLogs" src="https://github.com/user-attachments/assets/4f09a8c8-732f-4f66-a34c-f555e4898422" />
 
 ---
 ### Architecture Overview
