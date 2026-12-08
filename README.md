@@ -40,7 +40,6 @@
 - **Multi-Language Interface (`EN` / `RU` / `ES` + LLM Generator)**: Instant UI language switching and one-click generation of new UI translation dictionaries via the local LLM.
 ---
 ### 4. Screenshots
-<img width="1696" height="901" alt="1out" src="https://github.com/user-attachments/assets/e3f8279f-2bf5-47a7-8685-0afd3f8b2199" />
 <img width="1673" height="790" alt="liveDashboardOut" src="https://github.com/user-attachments/assets/f64699c9-dc3b-4535-926a-d13bdca7ad98" />
 <img width="1709" height="828" alt="2out" src="https://github.com/user-attachments/assets/5ec06812-186a-4eb4-8cae-bc25df569065" />
 <img width="1677" height="788" alt="modal1out" src="https://github.com/user-attachments/assets/c9da8945-fa1d-4577-b7bf-fb097e0400bf" />
