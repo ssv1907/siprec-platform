@@ -4,9 +4,10 @@
 
 /**
  * @fileoverview SIPREC SIP signaling daemon (`drachtio-srf`).
- * Accepts incoming SIPREC `INVITE` requests from CUCM or CMS, correlates multi-leg
- * and Ad-Hoc conference sessions, bridges media as a B2BUA to FreeSWITCH for WAV recording,
- * handles mid-call `re-INVITE` SDP updates, and triggers call finalization on `BYE` or shutdown.
+ * Accepts incoming SIPREC `INVITE` requests from CUCM, CMS, or Cisco CUBE gateways,
+ * routes dual-stream (`m=audio` x2) CUBE offers to `cubeDualStreamHandler`, bridges single-stream
+ * legs to FreeSWITCH for WAV recording, handles mid-call `re-INVITE` SDP updates, and triggers
+ * call finalization on `BYE`, `CANCEL`, or shutdown.
  */
 
 import fs from 'node:fs/promises'
@@ -15,6 +16,7 @@ import Srf from 'drachtio-srf'
 import { config } from '../../core/config.js'
 import { closePool } from '../../core/db.js'
 import { createLogger } from '../../core/logger.js'
+import { handleCubeDualStreamInvite, isDualStreamAudioSdp } from './cubeDualStreamHandler.js'
 import { getHeaderCaseInsensitive, parseSiprecInvite, splitSiprecBody } from './siprecParser.js'
 import { deriveLegLabel, deriveSessionKey, drainAllActiveCallsOnShutdown, ensureActiveCallPersisted, getActiveCallsCount, getOrCreateCallContext, registerLegTrack, removeCallContextIfEmpty, resolveExistingCallForInvite, scheduleCallFinalize } from './siprecSessionRegistry.js'
 
@@ -24,7 +26,7 @@ const srf = new Srf()
 const FS_SIP_HOST = config.freeswitch.sipHost
 const FS_SIP_TARGET = `sip:siprec@${FS_SIP_HOST}:5080`
 
-// Respond to SIP OPTIONS health probes from CUCM SIP trunks / CMS
+// Respond to SIP OPTIONS health probes from CUCM SIP trunks / CMS / Cisco CUBE
 srf.options((_req, res) => {
   res.send(200, {
     headers: { Accept: 'application/sdp, application/rs-metadata+xml, multipart/mixed' },
@@ -57,16 +59,38 @@ srf.invite(async (req, res) => {
     log.info(`Leg joined to session sessionKey=${sessionKey} (original key=${rawSessionKey}, mirror=${isMirrorDuplicate}, bridgeId=${metadata.bridgeId || 'none'})`)
   }
 
-  const legLabel = deriveLegLabel(req, metadata)
-  const legKey = `${legLabel}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
   const safeBase = `${legStartedAt.toISOString().replace(/[:.]/g, '-')}_${sessionKey.replace(/[^a-zA-Z0-9_-]/g, '_')}`
   const finalWavPath = existingCall ? existingCall.finalWavPath : path.join(config.storage.workAudioDir, `${safeBase}.wav`)
+
+  await fs.mkdir(config.storage.workAudioDir, { recursive: true })
+
+  // Delegate dual-stream m=audio SIPREC INVITEs (Cisco CUBE / IOS-XE Gateway) to dedicated handler
+  if (isDualStreamAudioSdp(sdp)) {
+    const participantsDesc = metadata.participants.map((p) => `${p.dn || p.deviceName}${p.displayName ? ` (${p.displayName})` : ''}`).join(' <-> ')
+    log.info(`Incoming dual-stream SIPREC INVITE (CUBE): source=${metadata.sourceSystem}, sessionKey=${sessionKey}, Call-ID=${sipCallId}, participants=[${participantsDesc || 'none'}]`)
+
+    return handleCubeDualStreamInvite({
+      srf,
+      req,
+      res,
+      fsSipTarget: FS_SIP_TARGET,
+      workAudioDir: config.storage.workAudioDir,
+      sipCallId,
+      sdp,
+      metadata,
+      sessionKey,
+      finalWavPath,
+      legStartedAt,
+      isMirrorDuplicate,
+    })
+  }
+
+  const legLabel = deriveLegLabel(req, metadata)
+  const legKey = `${legLabel}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
   const legWavPath = path.join(config.storage.workAudioDir, `${safeBase}_${legLabel}_${Date.now()}.wav`)
 
   const participantsDesc = metadata.participants.map((p) => `${p.dn || p.deviceName}${p.displayName ? ` (${p.displayName})` : ''}`).join(' <-> ')
   log.info(`Incoming SIPREC INVITE: source=${metadata.sourceSystem}, adHoc=${metadata.isAdHoc}, mirror=${isMirrorDuplicate}, leg=${legLabel}, sessionKey=${sessionKey}, Call-ID=${sipCallId}, participants=[${participantsDesc || 'none'}]`)
-
-  await fs.mkdir(config.storage.workAudioDir, { recursive: true })
 
   const callCtx = getOrCreateCallContext({ sessionKey, metadata, finalWavPath, startedAt: legStartedAt, legLabel })
 
