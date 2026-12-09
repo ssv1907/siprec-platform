@@ -4,9 +4,9 @@
 
 /**
  * @fileoverview Worker-thread execution engine for `sherpa-onnx-node`.
- * Runs CPU-bound offline speaker diarization (Pyannote segmentation + speaker embedding clustering)
- * and voiceprint extraction off the main event loop. Splits audio longer than `MAX_SINGLE_CHUNK_SEC` (5 min)
- * into chunks and stitches speaker IDs across chunk boundaries via cosine similarity.
+ * Runs CPU-bound offline speaker diarization (Pyannote segmentation + speaker embedding clustering),
+ * Silero VAD speech segmentation for isolated stereo channels, and voiceprint extraction off the main event loop.
+ * Splits audio longer than `MAX_SINGLE_CHUNK_SEC` (5 min) into chunks and stitches speaker IDs across chunk boundaries.
  */
 
 import fs from 'node:fs'
@@ -22,13 +22,16 @@ const SHERPA_THREADS = Number(config.ai?.sherpaThreads) || 8
 const MAX_SINGLE_CHUNK_SEC = 300
 const SPEAKER_MERGE_COSINE_MIN = 0.72
 const MIN_EMBED_SEC = 6.0
+const VAD_WINDOW_SIZE = 512
+const VAD_BUFFER_SECONDS = 60
 
-// Tiny FIFO cache (2 entries) so consecutive diarize + embed calls on the same WAV avoid re-reading disk
+// Tiny FIFO cache (2 entries) so consecutive diarize/vad + embed calls on the same WAV avoid re-reading disk
 const waveCache = new Map()
 const WAVE_CACHE_MAX = 2
 
 let diarizationInstance = null
 let embeddingExtractorInstance = null
+let vadInstance = null
 
 function ensureModelsExist() {
   if (!fs.existsSync(config.ai.sherpaSegmentationModel)) {
@@ -36,6 +39,12 @@ function ensureModelsExist() {
   }
   if (!fs.existsSync(config.ai.sherpaEmbeddingModel)) {
     throw new Error(`Sherpa embedding model not found: ${config.ai.sherpaEmbeddingModel}`)
+  }
+}
+
+function ensureVadModelExists() {
+  if (!config.ai?.sherpaVadModel || !fs.existsSync(config.ai.sherpaVadModel)) {
+    throw new Error(`Sherpa VAD model not found: ${config.ai?.sherpaVadModel || 'not configured'}`)
   }
 }
 
@@ -78,20 +87,49 @@ function getWorkerEmbeddingExtractor() {
   return embeddingExtractorInstance
 }
 
+function getVadDetector() {
+  if (vadInstance) return vadInstance
+  ensureVadModelExists()
+
+  vadInstance = new sherpa.Vad(
+    {
+      sileroVad: {
+        model: config.ai.sherpaVadModel,
+        threshold: 0.5,
+        minSilenceDuration: 0.6,
+        minSpeechDuration: 0.7,
+        windowSize: VAD_WINDOW_SIZE,
+      },
+      sampleRate: 16000,
+      numThreads: 1,
+      debug: 0,
+    },
+    VAD_BUFFER_SECONDS,
+  )
+  return vadInstance
+}
+
 function l2NormalizeVec(vec) {
   let sumSq = 0
-  for (let i = 0; i < vec.length; i += 1) sumSq += vec[i] * vec[i]
+  for (let i = 0; i < vec.length; i += 1) {
+    const val = vec.at(i) ?? 0
+    sumSq += val * val
+  }
   const norm = Math.sqrt(sumSq)
   if (!norm || !Number.isFinite(norm)) return null
   const out = new Float32Array(vec.length)
-  for (let i = 0; i < vec.length; i += 1) out[i] = vec[i] / norm
+  for (let i = 0; i < vec.length; i += 1) {
+    out[i] = (vec.at(i) ?? 0) / norm
+  }
   return out
 }
 
 function cosineSim(a, b) {
   if (!a || !b || a.length !== b.length) return -1
   let dot = 0
-  for (let i = 0; i < a.length; i += 1) dot += a[i] * b[i]
+  for (let i = 0; i < a.length; i += 1) {
+    dot += (a.at(i) ?? 0) * (b.at(i) ?? 0)
+  }
   return dot
 }
 
@@ -146,7 +184,6 @@ function parseRawSegments(rawSegments, wavPath, offsetSec = 0) {
   }
   return parsed
 }
-
 /**
  * Diarizes recordings longer than `MAX_SINGLE_CHUNK_SEC` in 5-minute windows to bound memory usage,
  * matching local chunk speakers to global speaker IDs via cosine similarity (>= `SPEAKER_MERGE_COSINE_MIN`).
@@ -216,6 +253,56 @@ function diarizeLongWaveInChunks(wave, wavPath) {
   return mergedSegments
 }
 
+/**
+ * Runs Silero VAD on a 16kHz mono PCM wave and returns speech intervals with `speaker: 0`.
+ * Resets detector state before and after each file to prevent cross-call leakage.
+ */
+function detectVoiceActivityTask(wave) {
+  if (!wave || !wave.samples || wave.samples.length === 0) {
+    return []
+  }
+
+  const sampleRate = wave.sampleRate || 16000
+  const vad = getVadDetector()
+  vad.reset()
+
+  /** @type {Array<{ speaker: number, startSec: number, endSec: number, durationSec: number }>} */
+  const segments = []
+
+  const drainVadQueue = () => {
+    while (!vad.isEmpty()) {
+      const seg = vad.front()
+      vad.pop()
+      const startSamples = Number(seg?.start ?? 0)
+      const segSamplesLen = Number(seg?.samples?.length ?? 0)
+      if (segSamplesLen <= 0) continue
+
+      const startSec = startSamples / sampleRate
+      const endSec = (startSamples + segSamplesLen) / sampleRate
+      segments.push({
+        speaker: 0,
+        startSec: Number(startSec.toFixed(2)),
+        endSec: Number(endSec.toFixed(2)),
+        durationSec: Number(Math.max(0, endSec - startSec).toFixed(2)),
+      })
+    }
+  }
+
+  try {
+    for (let offset = 0; offset < wave.samples.length; offset += VAD_WINDOW_SIZE) {
+      const end = Math.min(wave.samples.length, offset + VAD_WINDOW_SIZE)
+      vad.acceptWaveform(wave.samples.subarray(offset, end))
+      drainVadQueue()
+    }
+    vad.flush()
+    drainVadQueue()
+  } finally {
+    vad.reset()
+  }
+
+  return segments
+}
+
 /** Extracts an L2-normalized embedding from a continuous `[startSec, endSec]` slice (requires >= `MIN_EMBED_SEC`). */
 function computeEmbeddingTask(wave, { startSec = 0, endSec = null } = {}) {
   if (!wave || !wave.samples || wave.samples.length === 0) {
@@ -247,11 +334,18 @@ function computeEmbeddingWithMetricsTask(wave, segments, options = {}) {
   return computeEmbeddingFromWaveWithMetrics(wave, segments, extractor, options)
 }
 
-// Main worker message loop handling 'diarize', 'embed', and 'embedWithMetrics' tasks
+// Main worker message loop handling 'diarize', 'vad', 'embed', and 'embedWithMetrics' tasks
 if (parentPort) {
   parentPort.on('message', (msg) => {
     const { taskId, type, wavPath, startSec, endSec, segments, options } = msg || {}
     try {
+      if (type === 'vad') {
+        const wave = readWaveCached(wavPath)
+        const vadSegments = detectVoiceActivityTask(wave)
+        parentPort.postMessage({ taskId, ok: true, segments: vadSegments })
+        return
+      }
+
       if (type === 'embed' || type === 'embedWithMetrics') {
         const wave = readWaveCached(wavPath)
         const result = type === 'embed' ? computeEmbeddingTask(wave, { startSec, endSec }) : computeEmbeddingWithMetricsTask(wave, segments, options)

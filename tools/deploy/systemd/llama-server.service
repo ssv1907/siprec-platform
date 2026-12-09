@@ -1,0 +1,30 @@
+[Unit]
+Description=Llama.cpp HTTP Server (LLM backend)
+After=network.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/ai-engines/llama.cpp
+EnvironmentFile=/opt/siprec-platform/.env
+CPUAffinity=2-15
+ExecStart=/opt/ai-engines/llama.cpp/build/bin/llama-server \
+  --model ${LLAMA_MODEL_PATH} \
+  --host ${LLAMA_HOST} \
+  --port ${LLAMA_PORT} \
+  --threads 10 \
+  --threads-batch ${LLAMA_THREADS} \
+  --batch-size 2048 \
+  --ubatch-size 512 \
+  --ctx-size ${LLAMA_CTX_SIZE} \
+  --parallel ${LLAMA_PARALLEL} \
+  --flash-attn on \
+  --cache-type-k q8_0 \
+  --cache-type-v q8_0 \
+  --no-ui \
+  --cors-origins localhost
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

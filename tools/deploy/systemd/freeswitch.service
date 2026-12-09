@@ -1,0 +1,18 @@
+[Unit]
+Description=FreeSWITCH Media Server (SIPREC Recorder)
+After=network.target
+RequiresMountsFor=/mnt/nvme/audio
+
+[Service]
+Type=simple
+User=root
+EnvironmentFile=/opt/siprec-platform/.env
+CPUAffinity=0 1
+ExecStartPre=/usr/local/freeswitch/bin/gen-vars-env.sh
+ExecStart=/usr/local/freeswitch/bin/freeswitch -nc -nf -nonat
+Restart=always
+RestartSec=3
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

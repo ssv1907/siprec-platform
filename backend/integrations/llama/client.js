@@ -16,7 +16,7 @@ const log = createLogger('LLAMA')
 
 const LLAMA_DEFAULTS = Object.freeze({
   timeoutMs: 240_000,
-  chunkCharLimit: 5_500,
+  chunkCharLimit: 13_500,
   temperature: 0.15,
   topP: 0.9,
   repeatPenalty: 1.1,
@@ -145,7 +145,7 @@ export async function translateUiDictionaryWithLlama(englishDict, { targetCode, 
 
 /**
  * Generates a structured meeting/call summary from a transcript.
- * Uses a Map-Reduce pipeline when the transcript exceeds `chunkCharLimit` (5,500 chars).
+ * Uses a Map-Reduce pipeline when the transcript exceeds `chunkCharLimit` (13,500 chars).
  * Degrades gracefully on LLM timeouts or non-JSON output so the transcription job never fails.
  *
  * @param {string} transcriptText - Full call transcript.

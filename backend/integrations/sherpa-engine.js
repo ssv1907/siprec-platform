@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * @fileoverview Main-thread controller for Sherpa-ONNX speaker diarization and voice embedding extraction.
+ * @fileoverview Main-thread controller for Sherpa-ONNX speaker diarization, VAD segmentation, and voice embedding extraction.
  * Manages a singleton `worker_threads` instance (`sherpaWorker.js`) with a serialized FIFO task queue,
  * dynamic file-size-based timeouts, and automatic worker respawn on crashes or hangs.
  */
@@ -26,6 +26,7 @@ let workerQueueTail = Promise.resolve()
 
 const log = createLogger('SHERPA')
 const DEFAULT_DIARIZE_TIMEOUT_MS = Number(process.env.SHERPA_DIARIZE_TIMEOUT_MS) || 600_000
+const DEFAULT_VAD_TIMEOUT_MS = Number(process.env.SHERPA_VAD_TIMEOUT_MS) || 120_000
 const DEFAULT_EMBED_TIMEOUT_MS = Number(process.env.SHERPA_EMBED_TIMEOUT_MS) || 120_000
 
 /** Fails all in-flight worker tasks and clears their timeout timers after a worker crash/exit. */
@@ -130,6 +131,21 @@ export function diarizeWavFile(wavPath, { timeoutMs = DEFAULT_DIARIZE_TIMEOUT_MS
 }
 
 /**
+ * Runs Silero VAD speech segmentation on an isolated single-party 16kHz mono PCM WAV file.
+ *
+ * @param {string} wavPath - Path to the input WAV file.
+ * @param {Object} [options={}]
+ * @param {number} [options.timeoutMs=120_000] - Minimum timeout in milliseconds.
+ * @returns {Promise<Array<{ speaker: number, startSec: number, endSec: number, durationSec?: number }>>}
+ */
+export function detectSpeechSegmentsWavFile(wavPath, { timeoutMs = DEFAULT_VAD_TIMEOUT_MS } = {}) {
+  const run = () => postTask(nextTaskId++, { type: 'vad', wavPath }, resolveDynamicTimeoutMs(wavPath, timeoutMs))
+  const scheduled = workerQueueTail.then(run, run)
+  workerQueueTail = scheduled.catch(() => {})
+  return scheduled.then((msg) => msg.segments || [])
+}
+
+/**
  * Extracts a normalized speaker voice embedding vector from a continuous time range in a WAV file.
  *
  * @param {string} wavPath - Path to the input WAV file.
@@ -172,3 +188,4 @@ export function extractVoiceEmbeddingWithMetrics(wavPath, segments, options = {}
 export function extractVoiceEmbeddingFromSegments(wavPath, segments, options = {}) {
   return extractVoiceEmbeddingWithMetrics(wavPath, segments, { mode: 'search', ...options }).then((result) => result?.embedding ?? null)
 }
+

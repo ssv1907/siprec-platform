@@ -5,12 +5,14 @@
 /**
  * @fileoverview Vue 3 administration view component (`AdminView`, `#tpl-admin-view`).
  * Manages global AI runtime configuration (voice biometrics, Whisper & Llama model selection,
- * translation language, external GPU ASR burst offload) and delegates RBAC user CRUD to `users-management-box`.
+ * translation language, external GPU ASR burst offload), Cisco CME gateway dialplan prefixes,
+ * and delegates RBAC user CRUD to `users-management-box`.
  */
 
 import { defineComponent, onMounted, reactive, ref } from 'vue'
 import { apiRequest } from '../api/client.js'
 import { t } from '../i18n/index.js'
+import { cmeGatewaysBox } from './cmeGatewaysBox.js'
 import { usersManagementBox } from './usersManagementBox.js'
 
 /** Administration view component bound to `#tpl-admin-view`. */
@@ -18,6 +20,7 @@ export const adminView = defineComponent({
   name: 'AdminView',
   template: '#tpl-admin-view',
   components: {
+    'cme-gateways-box': cmeGatewaysBox,
     'users-management-box': usersManagementBox,
   },
   setup() {
@@ -26,6 +29,11 @@ export const adminView = defineComponent({
     const creatingUser = ref(false)
     /** @type {{ value: number|string|null }} */
     const busyUserId = ref(null)
+    /** @type {{ value: any[] }} */
+    const cmeGateways = ref([])
+    const creatingGateway = ref(false)
+    /** @type {{ value: number|string|null }} */
+    const busyGatewayId = ref(null)
     const errorMessage = ref('')
     const successMessage = ref('')
     const aiLoading = ref(false)
@@ -91,6 +99,70 @@ export const adminView = defineComponent({
         errorMessage.value = err.message || t('Operation failed')
       } finally {
         aiSaving.value = false
+      }
+    }
+
+    /** Loads all configured Cisco CME gateway prefix rules from `/api/settings/cme-gateways`. */
+    async function loadCmeGateways() {
+      try {
+        const data = await apiRequest('/api/settings/cme-gateways')
+        cmeGateways.value = Array.isArray(data.gateways) ? data.gateways : []
+      } catch (/** @type {any} */ err) {
+        errorMessage.value = err.message || t('Failed to load data')
+      }
+    }
+
+    /** Creates a new Cisco CME gateway dialplan prefix rule via `POST /api/settings/cme-gateways`. */
+    async function handleCreateGateway(/** @type {any} */ payload) {
+      creatingGateway.value = true
+      errorMessage.value = ''
+      successMessage.value = ''
+      try {
+        await apiRequest('/api/settings/cme-gateways', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        })
+        successMessage.value = t('Saved successfully')
+        await loadCmeGateways()
+      } catch (/** @type {any} */ err) {
+        errorMessage.value = err.message || t('Operation failed')
+      } finally {
+        creatingGateway.value = false
+      }
+    }
+
+    /** Updates an existing Cisco CME gateway rule via `PUT /api/settings/cme-gateways/:id`. */
+    async function handleUpdateGateway(/** @type {any} */ payload) {
+      busyGatewayId.value = payload.id
+      errorMessage.value = ''
+      successMessage.value = ''
+      try {
+        await apiRequest(`/api/settings/cme-gateways/${payload.id}`, {
+          method: 'PUT',
+          body: JSON.stringify(payload),
+        })
+        successMessage.value = t('Saved successfully')
+        await loadCmeGateways()
+      } catch (/** @type {any} */ err) {
+        errorMessage.value = err.message || t('Operation failed')
+      } finally {
+        busyGatewayId.value = null
+      }
+    }
+
+    /** Deletes a Cisco CME gateway rule via `DELETE /api/settings/cme-gateways/:id`. */
+    async function handleDeleteGateway(/** @type {{ id: number|string }} */ { id }) {
+      busyGatewayId.value = id
+      errorMessage.value = ''
+      successMessage.value = ''
+      try {
+        await apiRequest(`/api/settings/cme-gateways/${id}`, { method: 'DELETE' })
+        successMessage.value = t('Saved successfully')
+        await loadCmeGateways()
+      } catch (/** @type {any} */ err) {
+        errorMessage.value = err.message || t('Operation failed')
+      } finally {
+        busyGatewayId.value = null
       }
     }
 
@@ -165,6 +237,7 @@ export const adminView = defineComponent({
 
     onMounted(() => {
       loadAiSettings()
+      loadCmeGateways()
       loadUsers()
     })
 
@@ -172,6 +245,9 @@ export const adminView = defineComponent({
       users,
       creatingUser,
       busyUserId,
+      cmeGateways,
+      creatingGateway,
+      busyGatewayId,
       errorMessage,
       successMessage,
       aiLoading,
@@ -181,6 +257,9 @@ export const adminView = defineComponent({
       supportedLanguages,
       aiForm,
       saveAiSettings,
+      handleCreateGateway,
+      handleUpdateGateway,
+      handleDeleteGateway,
       handleCreateUser,
       handleUpdateUser,
       handleDeleteUser,

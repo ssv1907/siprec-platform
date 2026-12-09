@@ -1,0 +1,10 @@
+[Unit]
+Description=SIPREC AI CUCM 15 AXL Employee & Endpoints Sync
+After=network.target postgresql@18-main.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/siprec-platform/backend
+Environment=ENV_FILE=/opt/siprec-platform/.env
+ExecStart=/usr/local/bin/node /opt/siprec-platform/backend/scripts/sync-cucm.js
+CPUAffinity=0-1

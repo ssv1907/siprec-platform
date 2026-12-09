@@ -1,0 +1,10 @@
+[Unit]
+Description=Run Audio Archive & Retention Cleanup every 10 minutes
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=10min
+Unit=siprec-archive.service
+
+[Install]
+WantedBy=timers.target

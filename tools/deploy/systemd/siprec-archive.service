@@ -1,0 +1,8 @@
+[Unit]
+Description=SIPREC AI SIPREC Records Archiver
+After=network.target postgresql.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/siprec-platform/backend
+ExecStart=/usr/local/bin/node /opt/siprec-platform/backend/modules/archive/runner.js

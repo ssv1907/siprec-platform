@@ -9,7 +9,8 @@
 
 import path from 'node:path'
 import { createLogger } from '../../core/logger.js'
-import { extractUserFromUri, getHeaderCaseInsensitive, splitSiprecBody } from './siprecMimeHelper.js'
+import { expandCmeExtensionDn, extractGatewayIp } from './cmeGatewayCache.js'
+import { getHeaderCaseInsensitive, splitSiprecBody } from './siprecMimeHelper.js'
 import { ensureActiveCallPersisted, getOrCreateCallContext, registerLegTrack, removeCallContextIfEmpty, scheduleCallFinalize } from './siprecSessionRegistry.js'
 
 const log = createLogger('CUBE-SIPREC')
@@ -64,64 +65,45 @@ export function isDualStreamAudioSdp(sdp) {
   const audioSections = mediaSections.filter((m) => m.mediaLine.startsWith('m=audio '))
   return audioSections.length >= 2
 }
-/**
- * Extracts normalized digits/user from `X-Original-Caller` header (plain DN or SIP URI).
- *
- * @param {any} req - Incoming SIP request.
- * @returns {string}
- */
-function extractOriginalCaller(req) {
-  const raw = getHeaderCaseInsensitive(req, 'X-Original-Caller').trim()
-  if (!raw) return ''
-  if (/^(?:sips?|tel):/i.test(raw) || raw.includes('@')) {
-    return extractUserFromUri(raw)
-  }
-  return raw.replace(/^<|>$/g, '').trim()
-}
 
 /**
- * Heuristic check whether a SIPREC participant represents an internal CME/CUCM extension
- * (short 3–5 digit DN) versus an external PSTN/SIP-trunk party.
+ * Checks whether a SIPREC participant represents an internal CME/CUCM extension
+ * (either short 2–5 digit DN before prefix expansion, or expanded via `cme_gateways`).
  *
- * @param {{ dn?: string }} participant
+ * @param {{ dn?: string, _wasShortCmeExt?: boolean }} participant
  * @returns {boolean}
  */
 function isInternalExtensionParticipant(participant) {
+  if (participant?._wasShortCmeExt) return true
   const dn = String(participant?.dn || '').replace(/\D/g, '')
   return dn.length >= 2 && dn.length <= 5
 }
 
 /**
- * Checks whether a participant DN matches `X-Original-Caller` either directly or by `dialplan-pattern` suffix
- * (e.g. `0133334` ending with `334`).
- *
- * @param {string} participantDn
- * @param {string} originalCaller
- * @returns {boolean}
- */
-function matchesOriginalCaller(participantDn, originalCaller) {
-  const pDigits = String(participantDn || '').replace(/\D/g, '')
-  const cDigits = String(originalCaller || '').replace(/\D/g, '')
-  if (!pDigits || !cDigits) return false
-  if (pDigits === cDigits) return true
-  if (pDigits.length >= 3 && cDigits.endsWith(pDigits)) return true
-  if (cDigits.length >= 3 && pDigits.endsWith(cDigits)) return true
-  return false
-}
-
-/**
- * Resolves directional leg mapping (`nearend` = internal employee, `farend` = external party)
- * and reorders `metadata.participants` so `participants.at(0)` is always the true call originator
- * (`caller_dn`) and `participants.at(1)` is the recipient (`callee_dn`).
+ * Expands short internal CME DNs using the gateway IP prefix rule from `cme_gateways`
+ * and resolves directional leg mapping (`nearend` = internal employee, `farend` = external party).
  *
  * @param {any} req - Incoming SIP `INVITE` request.
+ * @param {string} sipCallId - SIP `Call-ID` header value.
  * @param {any} metadata - Parsed SIPREC XML metadata.
- * @returns {{ normalizedMetadata: any, legRoleByLabel: Map<string, 'nearend'|'farend'> }}
+ * @returns {{ normalizedMetadata: any, legRoleByLabel: Map<string, 'nearend'|'farend'>, gatewayIp: string }}
  */
-function normalizeCubeCallDirectionAndRoles(req, metadata) {
-  const originalCaller = extractOriginalCaller(req)
+function normalizeCubeCallDirectionAndRoles(req, sipCallId, metadata) {
+  const fromHeader = getHeaderCaseInsensitive(req, 'From')
+  const gatewayIp = extractGatewayIp(sipCallId, fromHeader)
   const rawParticipants = Array.isArray(metadata?.participants) ? metadata.participants : []
   const streams = Array.isArray(metadata?.streams) ? metadata.streams : []
+
+  const expandedParticipants = rawParticipants.map((p) => {
+    const rawDn = String(p.dn || '').trim()
+    const expandedDn = expandCmeExtensionDn(rawDn, gatewayIp)
+    const wasShortCmeExt = expandedDn !== rawDn
+    return {
+      ...p,
+      dn: expandedDn,
+      _wasShortCmeExt: wasShortCmeExt,
+    }
+  })
 
   /** @type {Map<string, 'nearend'|'farend'>} */
   const legRoleByLabel = new Map()
@@ -129,35 +111,18 @@ function normalizeCubeCallDirectionAndRoles(req, metadata) {
   for (const s of streams) {
     const lbl = String(s.label || '').trim()
     if (!lbl) continue
-    const sender = rawParticipants.find((p) => Array.isArray(p.sendStreams) && p.sendStreams.includes(String(s.streamId)))
+    const sender = expandedParticipants.find((p) => Array.isArray(p.sendStreams) && p.sendStreams.includes(String(s.streamId)))
     if (sender) {
       legRoleByLabel.set(lbl, isInternalExtensionParticipant(sender) ? 'nearend' : 'farend')
     }
   }
 
-  let orderedParticipants = rawParticipants.map((p) => ({ ...p }))
-
-  if (orderedParticipants.length >= 2) {
-    const p0 = orderedParticipants.at(0)
-    const p1 = orderedParticipants.at(1)
-    if (p0 && p1 && originalCaller) {
-      const p0Matches = matchesOriginalCaller(p0.dn, originalCaller)
-      const p1Matches = matchesOriginalCaller(p1.dn, originalCaller)
-      if (!p0Matches && p1Matches) {
-        orderedParticipants = [p1, p0, ...orderedParticipants.slice(2)]
-      }
-      const callerPart = orderedParticipants.at(0)
-      if (callerPart && originalCaller.length > String(callerPart.dn || '').length && matchesOriginalCaller(callerPart.dn, originalCaller)) {
-        callerPart.dn = originalCaller
-      }
-    }
-  }
-
-  // Align participant channelRole with internal=near_end / external=far_end for DB persistence
-  orderedParticipants = orderedParticipants.map((p, idx) => {
+  const orderedParticipants = expandedParticipants.map((p, idx) => {
     const isInternal = isInternalExtensionParticipant(p)
-    const role = orderedParticipants.length === 2 ? (isInternal ? 'near_end' : 'far_end') : idx === 0 ? 'near_end' : 'far_end'
-    return { ...p, channelRole: role }
+    const role = expandedParticipants.length === 2 ? (isInternal ? 'near_end' : 'far_end') : idx === 0 ? 'near_end' : 'far_end'
+    const cleanParticipant = { ...p, channelRole: role }
+    delete cleanParticipant._wasShortCmeExt
+    return cleanParticipant
   })
 
   return {
@@ -166,9 +131,9 @@ function normalizeCubeCallDirectionAndRoles(req, metadata) {
       participants: orderedParticipants,
     },
     legRoleByLabel,
+    gatewayIp,
   }
 }
-
 /**
  * Splits a multi-stream SDP offer into individual single-stream SDP offers (`nearend` / `farend`).
  *
@@ -220,17 +185,15 @@ function mergeFsSdpAnswers(firstFsSdp, secondFsSdp) {
 
   return `${[...firstParsed.sessionLines, ...firstMediaLines, ...secondMediaLines].join('\r\n')}\r\n`
 }
+
 /**
  * Handles an incoming multi-stream (`m=audio` x2) SIPREC `INVITE` from Cisco CUBE / IOS-XE Gateway.
- * Normalizes call direction via `X-Original-Caller`, maps internal employee stream to `nearend`
- * and external stream to `farend`, opens two parallel FreeSWITCH UAC recording legs,
- * answers CUBE with a merged dual-stream `200 OK`, and manages `re-INVITE`, `CANCEL`, and `BYE`.
  *
  * @param {Object} params
  * @returns {Promise<void>}
  */
 export async function handleCubeDualStreamInvite({ srf, req, res, fsSipTarget, workAudioDir, sipCallId, sdp, metadata, sessionKey, finalWavPath, legStartedAt, isMirrorDuplicate = false }) {
-  const { normalizedMetadata, legRoleByLabel } = normalizeCubeCallDirectionAndRoles(req, metadata)
+  const { normalizedMetadata, legRoleByLabel, gatewayIp } = normalizeCubeCallDirectionAndRoles(req, sipCallId, metadata)
   const offers = buildSingleStreamOffers(sdp, legRoleByLabel)
 
   const firstOffer = offers.at(0)
@@ -350,7 +313,7 @@ export async function handleCubeDualStreamInvite({ srf, req, res, fsSipTarget, w
 
     await ensureActiveCallPersisted(callCtx)
     const dirSummary = normalizedMetadata.participants.map((p) => p.dn || p.aor).join(' -> ')
-    log.info(`CUBE dual-stream SIPREC established: sessionKey=${sessionKey}, Call-ID=${sipCallId}, direction=[${dirSummary}]`)
+    log.info(`CUBE dual-stream SIPREC established: sessionKey=${sessionKey}, gateway=${gatewayIp || 'unknown'}, Call-ID=${sipCallId}, participants=[${dirSummary}]`)
 
     uas.on('modify', async (modReq, modRes) => {
       const contentType = getHeaderCaseInsensitive(modReq, 'Content-Type')

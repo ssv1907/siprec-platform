@@ -16,6 +16,9 @@
   <!-- Live AI engines & models configuration panel (`aiForm`) -->
   <%~ include('./admin-ai-settings.html') %>
 
+  <!-- Cisco CME voice gateway IP-to-dialplan prefix rules -->
+  <cme-gateways-box :gateways="cmeGateways" :creating="creatingGateway" :busy-gateway-id="busyGatewayId" @create-gateway="handleCreateGateway" @update-gateway="handleUpdateGateway" @delete-gateway="handleDeleteGateway"></cme-gateways-box>
+
   <!-- RBAC user list, AD lookup form, and supervisor-to-controller assignment widget -->
   <users-management-box :users="users" :creating="creatingUser" :busy-user-id="busyUserId" @create-user="handleCreateUser" @update-user="handleUpdateUser" @delete-user="handleDeleteUser"></users-management-box>
 </div>

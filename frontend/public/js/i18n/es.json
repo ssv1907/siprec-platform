@@ -315,5 +315,22 @@
   "Call types for External GPU": "Tipos de llamada para GPU externa",
   "1-on-1": "1 a 1",
   "Ad-Hoc": "Ad-Hoc",
-  "Automatic transparent fallback to local Whisper if external GPU is unreachable.": "Respaldo automático transparente a Whisper local si la GPU externa no responde."
+  "Automatic transparent fallback to local Whisper if external GPU is unreachable.": "Respaldo automático transparente a Whisper local si la GPU externa no responde.",
+  "Cisco CME Gateways & Dialplan Prefixes": "Pasarelas Cisco CME y prefijos de plan de marcación",
+  "Expands short internal CME extensions into full E.164/DID numbers by gateway IP": "Expande las extensiones internas cortas de CME a números E.164/DID completos según la IP de la pasarela",
+  "Gateway IP (e.g. 10.64.60.178)": "IP de la pasarela (ej. 10.64.60.178)",
+  "Prefix (e.g. 0133)": "Prefijo (ej. 0133)",
+  "Internal extension length (digits)": "Longitud de la extensión interna (dígitos)",
+  "digits": "dígitos",
+  "Branch / Description (optional)": "Sucursal / Descripción (opcional)",
+  "Add Gateway": "Agregar pasarela",
+  "Gateway IP": "IP de la pasarela",
+  "Dialplan Prefix": "Prefijo del plan de marcación",
+  "Extension Length": "Longitud de extensión",
+  "Example": "Ejemplo",
+  "Description": "Descripción",
+  "Disabled": "Deshabilitado",
+  "Delete": "Eliminar",
+  "Delete CME gateway": "Eliminar pasarela CME",
+  "No Cisco CME gateways configured yet": "Aún no hay pasarelas Cisco CME configuradas"
 }

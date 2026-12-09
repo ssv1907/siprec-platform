@@ -104,9 +104,9 @@ function buildCallsWhereClause(filters = {}) {
           FROM call_participants cp_s
           WHERE cp_s.call_id = c.id
             AND (
-              cp.display_name ILIKE $${idx}
-              OR COALESCE(cp.sip_aor, '') ILIKE $${idx}
-              OR COALESCE(cp.device_name, '') ILIKE $${idx}
+              cp_s.display_name ILIKE $${idx}
+              OR COALESCE(cp_s.sip_aor, '') ILIKE $${idx}
+              OR COALESCE(cp_s.device_name, '') ILIKE $${idx}
             )
         )
         OR EXISTS (

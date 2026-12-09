@@ -1,0 +1,28 @@
+[Unit]
+Description=Whisper.cpp HTTP Server (large-v3-turbo + Silero VAD, AVX-512)
+After=network.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/ai-engines/whisper.cpp
+EnvironmentFile=/opt/siprec-platform/.env
+Environment=OPENBLAS_NUM_THREADS=1
+CPUAffinity=2-15
+ExecStart=/opt/ai-engines/whisper.cpp/build/bin/whisper-server \
+  --model ${WHISPER_MODEL_PATH} \
+  --host ${WHISPER_HOST} \
+  --port ${WHISPER_PORT} \
+  --threads ${WHISPER_THREADS} \
+  --beam-size ${WHISPER_BEAM_SIZE} \
+  --no-fallback \
+  --vad \
+  --vad-model ${WHISPER_VAD_MODEL_PATH} \
+  --suppress-nst \
+  --language ${WHISPER_LANGUAGE} \
+  --convert
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

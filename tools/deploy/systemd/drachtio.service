@@ -1,0 +1,19 @@
+[Unit]
+Description=Drachtio SIP Server
+After=network.target
+
+[Service]
+Type=simple
+User=root
+EnvironmentFile=/opt/siprec-platform/.env
+CPUAffinity=0 1
+ExecStart=/usr/local/bin/drachtio \
+  -f /etc/drachtio.conf.xml \
+  --port ${DRACHTIO_PORT} \
+  --secret ${DRACHTIO_SECRET}
+Restart=always
+RestartSec=3
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

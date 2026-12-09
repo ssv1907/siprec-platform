@@ -77,7 +77,7 @@ export async function transcribeAudioFile(wavFilePath, { language = 'ru', timeou
 
   const { boundary, bodyBuffer } = buildMultipartWavPayload(audioBuffer, path.basename(wavFilePath), {
     temperature: '0.0',
-    temperature_inc: '0.2',
+    temperature_inc: '0.0',
     response_format: 'verbose_json',
     language,
   })

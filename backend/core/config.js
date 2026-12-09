@@ -122,6 +122,7 @@ export const config = Object.freeze({
     }),
     sherpaSegmentationModel: required('SHERPA_SEGMENTATION_MODEL', 'Path to Sherpa-ONNX segmentation model in .env is not specified'),
     sherpaEmbeddingModel: required('SHERPA_EMBEDDING_MODEL', 'Path to Sherpa-ONNX embedding model in .env is not specified'),
+    sherpaVadModel: optional('SHERPA_VAD_MODEL', '/opt/ai-models/sherpa/silero_vad.onnx'),
     sherpaThreads: Number(optional('SHERPA_THREADS', '12')),
   },
   storage: {

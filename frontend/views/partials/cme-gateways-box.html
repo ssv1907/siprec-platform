@@ -1,0 +1,111 @@
+<!-- frontend/views/partials/cme-gateways-box.html -->
+<!-- Copyright 2026 Sergey Sergeev -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+<!--
+  Vue 3 x-template partial (`#tpl-cme-gateways-box`) for `CmeGatewaysBox` (`cmeGatewaysBox.js`).
+  Manages Cisco CME / IOS-XE voice gateway IP-to-dialplan prefix rules (`cme_gateways` table).
+-->
+<section class="rounded-2xl bg-white/90 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden">
+  <div class="px-5 py-3.5 bg-slate-50/80 dark:bg-slate-800/60 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+    <div class="flex items-center gap-2.5">
+      <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 ring-4 ring-emerald-200 dark:ring-emerald-500/20"></span>
+      <h3 class="text-xs font-semibold tracking-wider uppercase text-slate-700 dark:text-slate-200">{{ $t('Cisco CME Gateways & Dialplan Prefixes') }}</h3>
+    </div>
+    <span class="text-xs text-slate-500 dark:text-slate-400">{{ $t('Expands short internal CME extensions into full E.164/DID numbers by gateway IP') }}</span>
+  </div>
+
+  <div class="p-4 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-900/40">
+    <form @submit.prevent="submitGateway" class="grid grid-cols-1 md:grid-cols-12 gap-2.5 text-xs">
+      <div class="md:col-span-3">
+        <input
+          v-model.trim="newGateway.gatewayIp"
+          type="text"
+          :placeholder="$t('Gateway IP (e.g. 10.64.60.178)')"
+          class="w-full h-10 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 font-mono text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:border-blue-500 focus:outline-none"
+        />
+      </div>
+
+      <div class="md:col-span-2">
+        <input
+          v-model.trim="newGateway.dialplanPrefix"
+          type="text"
+          :placeholder="$t('Prefix (e.g. 0133)')"
+          class="w-full h-10 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 font-mono text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:border-blue-500 focus:outline-none"
+        />
+      </div>
+
+      <div class="md:col-span-2">
+        <select v-model.number="newGateway.extensionLen" :title="$t('Internal extension length (digits)')" class="w-full h-10 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-sm text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:outline-none cursor-pointer">
+          <option :value="2">2 {{ $t('digits') }}</option>
+          <option :value="3">3 {{ $t('digits') }}</option>
+          <option :value="4">4 {{ $t('digits') }}</option>
+          <option :value="5">5 {{ $t('digits') }}</option>
+        </select>
+      </div>
+
+      <div class="md:col-span-3">
+        <input
+          v-model.trim="newGateway.description"
+          type="text"
+          :placeholder="$t('Branch / Description (optional)')"
+          class="w-full h-10 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:border-blue-500 focus:outline-none"
+        />
+      </div>
+
+      <div class="md:col-span-2">
+        <button type="submit" :disabled="creating || !newGateway.gatewayIp || !newGateway.dialplanPrefix" class="w-full h-10 inline-flex items-center justify-center rounded-xl bg-blue-600 px-4 text-xs font-medium text-white shadow-sm hover:bg-blue-700 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer">
+          {{ creating ? $t('Adding...') : $t('Add Gateway') }}
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <div class="overflow-x-auto">
+    <table class="w-full divide-y divide-slate-200/80 dark:divide-slate-800 text-sm text-left">
+      <thead class="bg-slate-50/80 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 font-semibold text-xs uppercase tracking-wider">
+        <tr>
+          <th class="px-4 py-3">{{ $t('Gateway IP') }}</th>
+          <th class="px-4 py-3">{{ $t('Dialplan Prefix') }}</th>
+          <th class="px-4 py-3">{{ $t('Extension Length') }}</th>
+          <th class="px-4 py-3">{{ $t('Example') }}</th>
+          <th class="px-4 py-3">{{ $t('Description') }}</th>
+          <th class="px-4 py-3 w-32">{{ $t('Status') }}</th>
+          <th class="px-4 py-3 w-40 text-right">{{ $t('Action') }}</th>
+        </tr>
+      </thead>
+
+      <tbody v-if="gateways.length > 0" class="divide-y divide-slate-200/80 dark:divide-slate-800 text-xs">
+        <tr v-for="gw in gateways" :key="gw.id" class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
+          <td class="px-4 py-3 font-mono font-semibold text-slate-900 dark:text-white">{{ gw.gateway_ip }}</td>
+          <td class="px-4 py-3 font-mono text-blue-600 dark:text-blue-400 font-semibold">{{ gw.dialplan_prefix }}</td>
+          <td class="px-4 py-3 text-slate-600 dark:text-slate-300">{{ gw.extension_len }} {{ $t('digits') }}</td>
+          <td class="px-4 py-3 font-mono text-slate-500 dark:text-slate-400">{{ '3'.repeat(gw.extension_len) }} &rarr; {{ gw.dialplan_prefix }}{{ '3'.repeat(gw.extension_len) }}</td>
+          <td class="px-4 py-3 text-slate-600 dark:text-slate-300">{{ gw.description || '—' }}</td>
+          <td class="px-4 py-3">
+            <button
+              type="button"
+              @click="toggleGatewayActive(gw)"
+              :disabled="busyGatewayId === gw.id"
+              class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer transition-colors"
+              :class="gw.is_active ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300' : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300'"
+            >
+              {{ gw.is_active ? $t('Active') : $t('Disabled') }}
+            </button>
+          </td>
+          <td class="px-4 py-3 text-right">
+            <button type="button" @click="confirmDelete(gw)" :disabled="busyGatewayId === gw.id" class="h-8 px-3 rounded-xl border border-rose-200 dark:border-rose-900/60 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-medium disabled:opacity-40 cursor-pointer">
+              {{ $t('Delete') }}
+            </button>
+          </td>
+        </tr>
+      </tbody>
+
+      <tbody v-else>
+        <tr>
+          <td colspan="7" class="px-4 py-6 text-center text-xs text-slate-500 dark:text-slate-400">{{ $t('No Cisco CME gateways configured yet') }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>

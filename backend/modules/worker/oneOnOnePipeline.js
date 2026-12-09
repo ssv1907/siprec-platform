@@ -9,7 +9,7 @@
  */
 
 import { createLogger } from '../../core/logger.js'
-import { diarizeWavFile } from '../../integrations/sherpa-engine.js'
+import { detectSpeechSegmentsWavFile } from '../../integrations/sherpa-engine.js'
 import { transcribeWithBurstOffload } from '../external-asr/index.js'
 import { identifyAndEnrollCallSpeakers } from '../biometrics/index.js'
 import { alignTranscriptWithSpeakers, groupSegmentsBySpeaker } from './diarizationAligner.js'
@@ -132,14 +132,14 @@ export async function runOneOnOnePipeline({ jobId, call, participants, leftPath,
   let nearDiarizedRaw
   let farDiarizedRaw
   try {
-    nearDiarizedRaw = await diarizeWavFile(leftPath)
+    nearDiarizedRaw = await detectSpeechSegmentsWavFile(leftPath)
   } catch (err) {
-    throw new Error(`[callId=${callId}] Diarization of near_end failed: ${err?.message || err}`)
+    throw new Error(`[callId=${callId}] VAD segmentation of near_end failed: ${err?.message || err}`)
   }
   try {
-    farDiarizedRaw = await diarizeWavFile(rightPath)
+    farDiarizedRaw = await detectSpeechSegmentsWavFile(rightPath)
   } catch (err) {
-    throw new Error(`[callId=${callId}] Diarization of far_end failed: ${err?.message || err}`)
+    throw new Error(`[callId=${callId}] VAD segmentation of far_end failed: ${err?.message || err}`)
   }
 
   const nearDiarized = collapseToSingleSpeaker(nearDiarizedRaw)

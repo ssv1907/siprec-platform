@@ -91,3 +91,20 @@ CREATE TABLE call_participants (
 
 CREATE INDEX idx_call_participants_call_id ON call_participants(call_id);
 CREATE INDEX idx_call_participants_employee_id ON call_participants(employee_id);
+
+-- Maps Cisco CME / IOS-XE voice gateway IP addresses to E.164/DID dialplan prefixes.
+CREATE TABLE cme_gateways (
+    id              BIGSERIAL PRIMARY KEY,
+    gateway_ip      VARCHAR(64) NOT NULL UNIQUE,
+    dialplan_prefix VARCHAR(32) NOT NULL,
+    extension_len   SMALLINT NOT NULL DEFAULT 3 CHECK (extension_len BETWEEN 2 AND 6),
+    description     VARCHAR(255),
+    is_active       BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TRIGGER trg_cme_gateways_updated_at
+    BEFORE UPDATE ON cme_gateways
+    FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+

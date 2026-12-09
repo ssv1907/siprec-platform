@@ -1,0 +1,10 @@
+[Unit]
+Description=Run CUCM 15 AXL Sync every 30 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=30min
+Unit=siprec-cucm-sync.service
+
+[Install]
+WantedBy=timers.target

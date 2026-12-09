@@ -315,5 +315,22 @@
   "Call types for External GPU": "Call types for External GPU",
   "1-on-1": "1-on-1",
   "Ad-Hoc": "Ad-Hoc",
-  "Automatic transparent fallback to local Whisper if external GPU is unreachable.": "Automatic transparent fallback to local Whisper if external GPU is unreachable."
+  "Automatic transparent fallback to local Whisper if external GPU is unreachable.": "Automatic transparent fallback to local Whisper if external GPU is unreachable.",
+  "Cisco CME Gateways & Dialplan Prefixes": "Cisco CME Gateways & Dialplan Prefixes",
+  "Expands short internal CME extensions into full E.164/DID numbers by gateway IP": "Expands short internal CME extensions into full E.164/DID numbers by gateway IP",
+  "Gateway IP (e.g. 10.64.60.178)": "Gateway IP (e.g. 10.64.60.178)",
+  "Prefix (e.g. 0133)": "Prefix (e.g. 0133)",
+  "Internal extension length (digits)": "Internal extension length (digits)",
+  "digits": "digits",
+  "Branch / Description (optional)": "Branch / Description (optional)",
+  "Add Gateway": "Add Gateway",
+  "Gateway IP": "Gateway IP",
+  "Dialplan Prefix": "Dialplan Prefix",
+  "Extension Length": "Extension Length",
+  "Example": "Example",
+  "Description": "Description",
+  "Disabled": "Disabled",
+  "Delete": "Delete",
+  "Delete CME gateway": "Delete CME gateway",
+  "No Cisco CME gateways configured yet": "No Cisco CME gateways configured yet"
 }

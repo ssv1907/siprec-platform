@@ -315,5 +315,22 @@
   "Call types for External GPU": "Типы звонков для внешнего GPU",
   "1-on-1": "1-на-1",
   "Ad-Hoc": "Ad-Hoc",
-  "Automatic transparent fallback to local Whisper if external GPU is unreachable.": "Автоматический прозрачный откат на локальный Whisper при недоступности внешнего GPU."
+  "Automatic transparent fallback to local Whisper if external GPU is unreachable.": "Автоматический прозрачный откат на локальный Whisper при недоступности внешнего GPU.",
+  "Cisco CME Gateways & Dialplan Prefixes": "Шлюзы Cisco CME и префиксы диалплана",
+  "Expands short internal CME extensions into full E.164/DID numbers by gateway IP": "Дополняет короткие внутренние номера CME до полных E.164/DID номеров по IP шлюза",
+  "Gateway IP (e.g. 10.64.60.178)": "IP шлюза (напр. 10.64.60.178)",
+  "Prefix (e.g. 0133)": "Префикс (напр. 0133)",
+  "Internal extension length (digits)": "Длина внутреннего номера (цифр)",
+  "digits": "цифр",
+  "Branch / Description (optional)": "Филиал / Описание (необязательно)",
+  "Add Gateway": "Добавить шлюз",
+  "Gateway IP": "IP шлюза",
+  "Dialplan Prefix": "Префикс диалплана",
+  "Extension Length": "Длина номера",
+  "Example": "Пример",
+  "Description": "Описание",
+  "Disabled": "Отключен",
+  "Delete": "Удалить",
+  "Delete CME gateway": "Удалить шлюз CME",
+  "No Cisco CME gateways configured yet": "Шлюзы Cisco CME пока не настроены"
 }
