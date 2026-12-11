@@ -13,7 +13,7 @@
 <h1>Interface SourceAdapter</h1></div>
 <div class="tsd-signature"><span class="tsd-signature-keyword">interface</span> <span class="tsd-kind-interface">SourceAdapter</span> <span class="tsd-signature-symbol">{</span><br/>    <a class="tsd-kind-property" href="#id">id</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#label">label</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#parseheaders">parseHeaders</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">fromHeader</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">,</span> <span class="tsd-kind-parameter">remotePartyIdHeader</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">)</span> <span class="tsd-signature-symbol">=&gt;</span> <span class="tsd-signature-type">any</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#pipelinemode">pipelineMode</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#runpipeline">runPipeline</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">context</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">any</span><span class="tsd-signature-symbol">)</span> <span class="tsd-signature-symbol">=&gt;</span> <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">any</span><span class="tsd-signature-symbol">&gt;</span><span class="tsd-signature-symbol">;</span><br/><span class="tsd-signature-symbol">}</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/ssv1907/siprec-platform/blob/c44831b6a88fd4c3658926360c569a5ddfddeaaf/backend/sources/registry.js#L16">backend/sources/registry.js:16</a></li></ul></aside>
+<li>Defined in <a href="https://github.com/ssv1907/siprec-platform/blob/927737136fa8a6f0c0625e749347976b02c3a81f/backend/sources/registry.js#L16">backend/sources/registry.js:16</a></li></ul></aside>
 <section class="tsd-panel-group tsd-index-group">
 <section class="tsd-panel tsd-index-panel">
 <details class="tsd-index-content tsd-accordion" open><summary class="tsd-accordion-summary tsd-index-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -36,35 +36,35 @@
 <div class="tsd-comment tsd-typography"><p>Unique source identifier (e.g., <code>'cucm'</code>, <code>'cms'</code>).</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/ssv1907/siprec-platform/blob/c44831b6a88fd4c3658926360c569a5ddfddeaaf/backend/sources/registry.js#L17">backend/sources/registry.js:17</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/ssv1907/siprec-platform/blob/927737136fa8a6f0c0625e749347976b02c3a81f/backend/sources/registry.js#L17">backend/sources/registry.js:17</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="label"><code class="tsd-tag">Optional</code><span>label</span><a href="#label" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">label</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">string</span></div>
 <div class="tsd-comment tsd-typography"><p>Human-readable source display name.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/ssv1907/siprec-platform/blob/c44831b6a88fd4c3658926360c569a5ddfddeaaf/backend/sources/registry.js#L18">backend/sources/registry.js:18</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/ssv1907/siprec-platform/blob/927737136fa8a6f0c0625e749347976b02c3a81f/backend/sources/registry.js#L18">backend/sources/registry.js:18</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="parseheaders"><span>parse<wbr/>Headers</span><a href="#parseheaders" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">parseHeaders</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">fromHeader</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">,</span> <span class="tsd-kind-parameter">remotePartyIdHeader</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">)</span> <span class="tsd-signature-symbol">=&gt;</span> <span class="tsd-signature-type">any</span></div>
 <div class="tsd-comment tsd-typography"><p>SIP header metadata extractor.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/ssv1907/siprec-platform/blob/c44831b6a88fd4c3658926360c569a5ddfddeaaf/backend/sources/registry.js#L20">backend/sources/registry.js:20</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/ssv1907/siprec-platform/blob/927737136fa8a6f0c0625e749347976b02c3a81f/backend/sources/registry.js#L20">backend/sources/registry.js:20</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="pipelinemode"><code class="tsd-tag">Optional</code><span>pipeline<wbr/>Mode</span><a href="#pipelinemode" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">pipelineMode</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">string</span></div>
 <div class="tsd-comment tsd-typography"><p>Default audio channel topology (<code>'dual'</code> or <code>'mono'</code>).</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/ssv1907/siprec-platform/blob/c44831b6a88fd4c3658926360c569a5ddfddeaaf/backend/sources/registry.js#L19">backend/sources/registry.js:19</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/ssv1907/siprec-platform/blob/927737136fa8a6f0c0625e749347976b02c3a81f/backend/sources/registry.js#L19">backend/sources/registry.js:19</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="runpipeline"><span>run<wbr/>Pipeline</span><a href="#runpipeline" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">runPipeline</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">context</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">any</span><span class="tsd-signature-symbol">)</span> <span class="tsd-signature-symbol">=&gt;</span> <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">any</span><span class="tsd-signature-symbol">&gt;</span></div>
 <div class="tsd-comment tsd-typography"><p>Worker AI pipeline execution handler.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/ssv1907/siprec-platform/blob/c44831b6a88fd4c3658926360c569a5ddfddeaaf/backend/sources/registry.js#L21">backend/sources/registry.js:21</a></li></ul></aside></section></section></details></div>
+<li>Defined in <a href="https://github.com/ssv1907/siprec-platform/blob/927737136fa8a6f0c0625e749347976b02c3a81f/backend/sources/registry.js#L21">backend/sources/registry.js:21</a></li></ul></aside></section></section></details></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">
