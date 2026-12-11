@@ -1,7 +1,10 @@
 # SIPREC AI — Bare-Metal Deployment Guide (Ubuntu 24.04)
 
-This guide documents a production-tested, CPU-only bare-metal deployment of **SIPREC AI** on **Debian 13 (Trixie)** / **Ubuntu 24.04 LTS** using **Intel AVX-512** acceleration for local neural inference (no GPU required), `nvm`-managed Node.js, CPU core affinity isolation, and `systemd` service orchestration.
+This guide documents a production-tested, CPU-only bare-metal deployment of **SIPREC AI** on **Ubuntu 24.04 LTS** using **Intel AVX-512** acceleration for local neural inference (no GPU required), `nvm`-managed Node.js, CPU core affinity isolation, and `systemd` service orchestration.
 
+> [!CAUTION]
+> Colleagues, this guide most likely does not reflect all the specifics of the project installation, the commands have been restored from server history and the files that were final at the time of writing. I am continuing to work on the functionality and fix bugs
+> 
 ---
 
 ## 1. Corporate Proxy Helpers and shell history(Optional)
