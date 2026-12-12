@@ -18,7 +18,7 @@ import { Router } from 'express'
 export function createPagesRouter() {
   const router = Router()
 
-  router.get(['/', '/login', '/active', '/archive', '/employees', '/admin', '/admin/audit', '/admin/logs'], (_req, res) => {
+  router.get(['/', '/login', '/active', '/archive', '/employees', '/biometrics', '/admin', '/admin/users', '/admin/audit', '/admin/logs'], (_req, res) => {
     res.render('layouts/main.html', {
       appTitle: 'SIPREC AI — Speech Analytics & Biometrics',
       appVersion: '3.0.0- beta',

@@ -29,33 +29,47 @@ Allowed sentiment values: "positive", "neutral", "negative", or "tense".`,
 
   ru: {
     label: 'Russian',
-    chunkInstruction: `You are a corporate AI assistant. You are given a fragment of a long meeting. Briefly (in 4-7 points in Russian) list the key topics discussed, decisions made, agreements, tasks with responsible parties, and the overall tone of the fragment. Write only facts, no fluff.`,
-    finalInstruction: `You are a corporate AI assistant analyzing business negotiations and meetings. Analyze the transcript of the call or conference and return strictly valid JSON without markdown fences (all text values strictly in Russian):
+    chunkInstruction: `Ты корпоративный AI-ассистент. Тебе дан фрагмент разговора или совещания. Кратко (4–7 пунктов, строго на русском языке) перечисли ключевые темы, принятые решения, договорённости, задачи с ответственными и общий тон. Только факты, без воды.`,
+    finalInstruction: `Ты корпоративный AI-ассистент для анализа деловых звонков и совещаний. Проанализируй расшифровку и верни строго валидный JSON без markdown-обёртки. Все текстовые значения пиши строго на русском языке (даже если имена спикеров указаны латиницей):
 {
-  "summary": "Short summary (2-5 sentences)",
-  "topics": ["topic 1"],
-  "agreements": ["agreement 1"],
+  "summary": "Краткое резюме (2–5 предложений на русском)",
+  "topics": ["тема 1"],
+  "agreements": ["договорённость 1"],
   "actionItems": [
-    { "assignee": "Name or Unassigned", "task": "Task description", "deadline": "Deadline or Unspecified" }
+    { "assignee": "Имя ответственного или Не назначен", "task": "Описание задачи", "deadline": "Срок или Не указан" }
   ],
   "sentiment": "neutral"
 }
-Allowed sentiment values: "positive", "neutral", "negative" or "tense".`,
+Ключи JSON не переводи. Допустимые значения sentiment: "positive", "neutral", "negative" или "tense".`,
   },
 }
 
+const LANGUAGE_ALIASES = {
+  ru: 'ru',
+  rus: 'ru',
+  russian: 'ru',
+  'ru-ru': 'ru',
+  en: 'en',
+  eng: 'en',
+  english: 'en',
+  'en-us': 'en',
+  'en-gb': 'en',
+}
+
 /**
- * Resolves the prompt bundle for a given locale code, falling back to English if unsupported.
+ * Resolves the prompt bundle for a given locale code or Whisper language name,
+ * falling back to English if unsupported.
  *
- * @param {string} [langCode='ru'] - ISO language code (case-insensitive, e.g., `'ru'`, `'en'`).
+ * @param {string} [langCode='ru'] - ISO code or language name (e.g., `'ru'`, `'russian'`, `'en'`).
  * @returns {{ label: string, chunkInstruction: string, finalInstruction: string }}
  */
 export function resolvePromptLanguage(langCode = 'ru') {
   const normalized = String(langCode || 'ru')
     .trim()
     .toLowerCase()
+  const canonical = LANGUAGE_ALIASES[normalized] || normalized
 
-  return LLAMA_LANGUAGES[normalized] || LLAMA_LANGUAGES.en || LLAMA_LANGUAGES.ru
+  return LLAMA_LANGUAGES[canonical] || LLAMA_LANGUAGES.en || LLAMA_LANGUAGES.ru
 }
 
 /**

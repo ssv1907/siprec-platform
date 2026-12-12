@@ -4,8 +4,8 @@
 
 /**
  * @fileoverview JavaScript AST parser (`tools/audit/module-parser.js`) powered by the TypeScript Compiler API.
- * Extracts relative ESM import declarations, exported symbols (`named` and `default`), and raw/interpolated
- * template literals (with `${...}` expressions normalized to `__EXPR__`) for static SQL auditing.
+ * Extracts relative ESM import and re-export declarations, exported symbols (`named` and `default`), and
+ * raw/interpolated template literals (with `${...}` expressions normalized to `__EXPR__`) for static SQL auditing.
  */
 
 const ts = require('typescript')
@@ -94,9 +94,28 @@ function parseModuleAst(filePath, sourceCode) {
       }
     }
 
-    if (ts.isExportDeclaration(node) && node.exportClause && ts.isNamedExports(node.exportClause)) {
-      for (const elem of node.exportClause.elements) {
-        exports.add(elem.name.text)
+    if (ts.isExportDeclaration(node)) {
+      /** @type {string[]} */
+      const reexportNamed = []
+      let reexportDefault = false
+
+      if (node.exportClause && ts.isNamedExports(node.exportClause)) {
+        for (const elem of node.exportClause.elements) {
+          exports.add(elem.name.text)
+          const origName = elem.propertyName ? elem.propertyName.text : elem.name.text
+          if (origName === 'default') {
+            reexportDefault = true
+          } else {
+            reexportNamed.push(origName)
+          }
+        }
+      }
+
+      if (node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
+        const specifier = node.moduleSpecifier.text
+        if (specifier.startsWith('.')) {
+          imports.push({ specifier, named: reexportNamed, hasDefault: reexportDefault })
+        }
       }
     }
 

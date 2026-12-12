@@ -41,7 +41,7 @@ export const SystemHeader = {
     })
 
     const isManageSectionActive = computed(() => {
-      return ['/employees', '/biometrics', '/admin', '/admin/audit', '/admin/logs'].includes(route.path)
+      return ['/employees', '/biometrics', '/admin', '/admin/users', '/admin/audit', '/admin/logs'].includes(route.path)
     })
 
     const hasManageItems = computed(() => {

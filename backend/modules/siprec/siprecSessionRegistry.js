@@ -9,73 +9,25 @@
  */
 
 import { createLogger } from '../../core/logger.js'
-import { createIncomingSiprecCall, promoteCallToAdHoc } from './siprecQueries.js'
-import { finalizeSiprecSession } from './siprecSessionFinalizer.js'
+import { createIncomingSiprecCall } from './siprecQueries.js'
+import { ADHOC_FINALIZE_GRACE_MS, ONE_ON_ONE_FINALIZE_GRACE_MS, drainAllActiveCallsWithStore, scheduleCallFinalizeWithStore } from './siprecSessionLifecycle.js'
+
+export { deriveLegLabel, deriveSessionKey } from './siprecCorrelation.js'
+export { ADHOC_FINALIZE_GRACE_MS, ONE_ON_ONE_FINALIZE_GRACE_MS }
+export { registerLegTrack } from './siprecTrackRecorder.js'
 
 const log = createLogger('SIPREC-REGISTRY')
-
-/** Grace delay (ms) after the last `1on1` leg hangs up before finalizing, allowing delayed re-INVITEs/legs to attach. */
-export const ONE_ON_ONE_FINALIZE_GRACE_MS = 5000
-/** Grace delay (ms) after the last Ad-Hoc conference leg hangs up before mixing tracks. */
-export const ADHOC_FINALIZE_GRACE_MS = 12000
 
 /** @type {Map<string, any>} */
 const activeCalls = new Map()
 /** @type {Map<string, any>} */
 const activeBridges = new Map()
 
-function extractFromHeader(req) {
-  return req.headers?.from || ''
-}
-
-function extractRefci(fromHeader) {
-  const m = /x-refci=ci?(\d+)/i.exec(fromHeader || '')
-  return m ? m.at(1) : null
-}
-
-function extractXSessionId(fromHeader) {
-  const m = /x-sessionid=([^;>\s]+)/i.exec(fromHeader || '')
-  return m ? m.at(1) : null
-}
-
-function extractSipSessionIdFromMetadata(req) {
-  const bodyStr = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : String(req.body || '')
-  const m = /<sipSessionID>([^<]+)<\/sipSessionID>/i.exec(bodyStr)
-  return m ? m.at(1) : null
-}
-
-/**
- * Derives the primary session correlation key from Cisco BiB headers (`x-refci`, `x-sessionid`)
- * or RFC 7865 XML `<session>` / `<sipSessionID>` identifiers.
- *
- * @param {Object} req - Incoming SIP `INVITE` request.
- * @param {Object} metadata - Parsed SIPREC metadata.
- * @param {string} sipCallId - SIP `Call-ID` header fallback.
- * @returns {string|null}
- */
-export function deriveSessionKey(req, metadata, sipCallId) {
-  const fromHeader = extractFromHeader(req)
-  const refci = extractRefci(fromHeader)
-  const xSessionId = extractXSessionId(fromHeader)
-  const sipSessionId = extractSipSessionIdFromMetadata(req)
-
-  log.info(`Group keys: x-refci=${refci}, x-sessionid=${xSessionId}, metadata.sessionId=${metadata.sessionId}, sipSessionID=${sipSessionId}, bridgeId=${metadata.bridgeId || 'none'}, dialogCallId=${sipCallId}`)
-
-  return refci || xSessionId || metadata.sessionId || sipSessionId || null
-}
-
-/**
- * Resolves the directional leg label (`'nearend'`, `'farend'`, or fallback) from `From` header markers.
- *
- * @param {Object} req - Incoming SIP `INVITE` request.
- * @param {Object} metadata - Parsed SIPREC metadata.
- * @returns {string}
- */
-export function deriveLegLabel(req, metadata) {
-  const fromHeader = extractFromHeader(req)
-  if (/\bx-nearend\b/i.test(fromHeader)) return 'nearend'
-  if (/\bx-farend\b/i.test(fromHeader)) return 'farend'
-  return metadata.streamLeg || 'unknown'
+function evictCallContext(sessionKey, callCtx) {
+  activeCalls.delete(sessionKey)
+  if (callCtx.bridgeId && activeBridges.get(callCtx.bridgeId) === callCtx) {
+    activeBridges.delete(callCtx.bridgeId)
+  }
 }
 
 /**
@@ -122,6 +74,10 @@ export function resolveExistingCallForInvite(metadata, rawSessionKey) {
  */
 export function getOrCreateCallContext({ sessionKey, metadata, finalWavPath, startedAt, legLabel }) {
   let callCtx = activeCalls.get(sessionKey)
+  if (callCtx?.orphanLegTimer) {
+    clearTimeout(callCtx.orphanLegTimer)
+    callCtx.orphanLegTimer = null
+  }
   if (callCtx?.finalizeTimer) {
     clearTimeout(callCtx.finalizeTimer)
     callCtx.finalizeTimer = null
@@ -144,6 +100,7 @@ export function getOrCreateCallContext({ sessionKey, metadata, finalWavPath, sta
       recordedTracks: [],
       finalizing: false,
       finalizeTimer: null,
+      orphanLegTimer: null,
       lastLegEndedAt: null,
     }
     activeCalls.set(sessionKey, callCtx)
@@ -163,57 +120,6 @@ export function getOrCreateCallContext({ sessionKey, metadata, finalWavPath, sta
 }
 
 /**
- * Appends a newly bridged FreeSWITCH WAV track with its relative start offset and owner metadata
- * to `callCtx`, and syncs new conference participants to PostgreSQL if the call row already exists.
- *
- * @param {any} callCtx - Active call context.
- * @param {Object} trackInfo
- * @param {string} trackInfo.legKey
- * @param {string} trackInfo.legLabel
- * @param {string} trackInfo.legWavPath
- * @param {Date} trackInfo.legStartedAt
- * @param {Object} trackInfo.metadata
- * @param {boolean} [trackInfo.isMirrorDuplicate=false]
- * @returns {void}
- */
-export function registerLegTrack(callCtx, { legKey, legLabel, legWavPath, legStartedAt, metadata, isMirrorDuplicate = false }) {
-  const offsetSec = Number(Math.max(0, (legStartedAt.getTime() - callCtx.startedAt.getTime()) / 1000).toFixed(3))
-  const nearParticipant =
-    metadata.participants.find(
-      (p) =>
-        !String(p.displayName || '')
-          .toLowerCase()
-          .includes('conference bridge') &&
-        (p.channelRole === 'near_end' || p.deviceName),
-    ) ||
-    metadata.participants.find(
-      (p) =>
-        !String(p.displayName || '')
-          .toLowerCase()
-          .includes('conference bridge'),
-    ) ||
-    null
-
-  callCtx.recordedLegFiles.push(legWavPath)
-  callCtx.recordedTracks.push({
-    legKey,
-    legLabel,
-    path: legWavPath,
-    offsetSec,
-    isMirrorDuplicate,
-    ownerDn: nearParticipant?.dn || '',
-    ownerDeviceName: nearParticipant?.deviceName || '',
-    ownerDisplayName: nearParticipant?.displayName || '',
-  })
-
-  if ((callCtx.callType === 'adhoc' || callCtx.callType === 'conference') && callCtx.callRowId) {
-    promoteCallToAdHoc(callCtx.callRowId, metadata.participants).catch((err) => {
-      log.warn(`Error updating Ad-Hoc participants in DB (${callCtx.callRowId}):`, err.message)
-    })
-  }
-}
-
-/**
  * Evicts `callCtx` from `activeCalls` and `activeBridges` if B2BUA setup failed before any legs or tracks were recorded.
  *
  * @param {string} sessionKey
@@ -222,7 +128,13 @@ export function registerLegTrack(callCtx, { legKey, legLabel, legWavPath, legSta
  */
 export function removeCallContextIfEmpty(sessionKey, callCtx) {
   if (callCtx.activeLegs.size === 0 && callCtx.recordedLegFiles.length === 0 && !callCtx.finalizeTimer) {
-    activeCalls.delete(sessionKey)
+    if (callCtx.orphanLegTimer) {
+      clearTimeout(callCtx.orphanLegTimer)
+      callCtx.orphanLegTimer = null
+    }
+    if (activeCalls.get(sessionKey) === callCtx) {
+      activeCalls.delete(sessionKey)
+    }
     if (callCtx.bridgeId && activeBridges.get(callCtx.bridgeId) === callCtx) {
       activeBridges.delete(callCtx.bridgeId)
     }
@@ -269,19 +181,7 @@ export async function ensureActiveCallPersisted(callCtx) {
  * @returns {void}
  */
 export function scheduleCallFinalize(sessionKey, callCtx) {
-  if (callCtx.finalizeTimer) return
-  const graceMs = callCtx.callType === 'adhoc' ? ADHOC_FINALIZE_GRACE_MS : ONE_ON_ONE_FINALIZE_GRACE_MS
-  callCtx.finalizeTimer = setTimeout(() => {
-    callCtx.finalizeTimer = null
-    callCtx.finalizing = true
-    activeCalls.delete(sessionKey)
-    if (callCtx.bridgeId && activeBridges.get(callCtx.bridgeId) === callCtx) {
-      activeBridges.delete(callCtx.bridgeId)
-    }
-    finalizeSiprecSession(callCtx).catch((err) => {
-      log.error(`Error finalizing sessionKey=${sessionKey}:`, err)
-    })
-  }, graceMs)
+  scheduleCallFinalizeWithStore(sessionKey, callCtx, evictCallContext)
 }
 
 /**
@@ -300,23 +200,5 @@ export function getActiveCallsCount() {
  * @returns {Promise<void>}
  */
 export async function drainAllActiveCallsOnShutdown() {
-  for (const [sessionKey, callCtx] of activeCalls.entries()) {
-    if (callCtx.finalizeTimer) {
-      clearTimeout(callCtx.finalizeTimer)
-      callCtx.finalizeTimer = null
-    }
-    callCtx.finalizing = true
-
-    for (const leg of callCtx.activeLegs.values()) {
-      await leg.uac.destroy().catch(() => {})
-      await leg.uas.destroy().catch(() => {})
-    }
-    callCtx.activeLegs.clear()
-
-    await finalizeSiprecSession(callCtx, { skipFlushDelay: true })
-    activeCalls.delete(sessionKey)
-    if (callCtx.bridgeId && activeBridges.get(callCtx.bridgeId) === callCtx) {
-      activeBridges.delete(callCtx.bridgeId)
-    }
-  }
+  return drainAllActiveCallsWithStore(activeCalls.entries(), evictCallContext)
 }

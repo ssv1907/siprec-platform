@@ -17,6 +17,7 @@ import { LoginView } from '../components/auth/LoginView.js'
 import { biometricsView } from '../components/biometricsView.js'
 import { employeesView } from '../components/employeesView.js'
 import { systemLogsView } from '../components/systemLogsView.js'
+import { usersHierarchyView } from '../components/usersHierarchyView.js'
 import { authStore } from '../stores/auth-store.js'
 
 const routes = [
@@ -27,6 +28,7 @@ const routes = [
   { path: '/employees', component: employeesView, meta: { requireEmployees: true } },
   { path: '/biometrics', component: biometricsView, meta: { requireEmployees: true } },
   { path: '/admin', component: adminView, meta: { requireAdmin: true } },
+  { path: '/admin/users', component: usersHierarchyView, meta: { requireAdmin: true } },
   { path: '/admin/audit', component: auditLogsView, meta: { requireAdmin: true } },
   { path: '/admin/logs', component: systemLogsView, meta: { requireAdmin: true } },
 ]

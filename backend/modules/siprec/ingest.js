@@ -115,10 +115,39 @@ srf.invite(async (req, res) => {
   callCtx.activeLegs.set(legKey, { uas, uac, legLabel, legWavPath })
   registerLegTrack(callCtx, { legKey, legLabel, legWavPath, legStartedAt, metadata, isMirrorDuplicate })
 
-  await ensureActiveCallPersisted(callCtx)
-  log.info(`SIPREC leg established: sessionKey=${sessionKey}, type=${callCtx.callType}, leg=${legLabel}, activeLegs=${callCtx.activeLegs.size}`)
+  let legClosed = false
+  async function handleLegClose(reason, peerDialogToDestroy) {
+    if (legClosed) return
+    legClosed = true
 
-  // Forward mid-call re-INVITE SDP renegotiations (hold/resume/codec switch) to FreeSWITCH
+    callCtx.lastLegEndedAt = new Date()
+    callCtx.activeLegs.delete(legKey)
+    if (peerDialogToDestroy && peerDialogToDestroy.connected) {
+      await peerDialogToDestroy.destroy().catch(() => {})
+    }
+    log.info(`SIPREC leg terminated (${reason}): sessionKey=${sessionKey}, type=${callCtx.callType}, leg=${legLabel}, remaining legs=${callCtx.activeLegs.size}`)
+
+    if (callCtx.activeLegs.size === 1 && callCtx.callType === '1on1' && !callCtx.finalizing && !callCtx.orphanLegTimer) {
+      callCtx.orphanLegTimer = setTimeout(() => {
+        callCtx.orphanLegTimer = null
+        if (callCtx.finalizing || callCtx.activeLegs.size !== 1) return
+        log.warn(`Orphaned 1on1 leg timeout: sessionKey=${sessionKey}, forcing teardown`)
+        for (const leg of Array.from(callCtx.activeLegs.values())) {
+          if (leg.uac?.connected) leg.uac.destroy().catch(() => {})
+          if (leg.uas?.connected) leg.uas.destroy().catch(() => {})
+        }
+      }, 25_000)
+      callCtx.orphanLegTimer.unref?.()
+    }
+
+    if (callCtx.activeLegs.size > 0 || callCtx.finalizing) return
+    scheduleCallFinalize(sessionKey, callCtx)
+  }
+
+  // Attach destroy listeners synchronously before any async DB calls to catch instant forked BYEs
+  uas.on('destroy', () => handleLegClose('BYE from CUCM/CMS', uac))
+  uac.on('destroy', () => handleLegClose('BYE from FreeSWITCH', uas))
+
   uas.on('modify', async (modReq, modRes) => {
     const contentType = getHeaderCaseInsensitive(modReq, 'Content-Type')
     const { sdp: newSdp } = splitSiprecBody(modReq.body, contentType)
@@ -135,24 +164,15 @@ srf.invite(async (req, res) => {
     }
   })
 
-  let legClosed = false
-  async function handleLegClose(reason, peerDialogToDestroy) {
-    if (legClosed) return
-    legClosed = true
-
-    callCtx.lastLegEndedAt = new Date()
-    callCtx.activeLegs.delete(legKey)
-    if (peerDialogToDestroy && peerDialogToDestroy.connected) {
-      await peerDialogToDestroy.destroy().catch(() => {})
-    }
-    log.info(`SIPREC leg terminated (${reason}): sessionKey=${sessionKey}, type=${callCtx.callType}, leg=${legLabel}, remaining legs=${callCtx.activeLegs.size}`)
-
-    if (callCtx.activeLegs.size > 0 || callCtx.finalizing) return
-    scheduleCallFinalize(sessionKey, callCtx)
+  if (!uas.connected || !uac.connected) {
+    await handleLegClose(!uas.connected ? 'Early BYE from CUCM/CMS' : 'Early BYE from FreeSWITCH', !uas.connected ? uac : uas)
+    return
   }
 
-  uas.on('destroy', () => handleLegClose('BYE from CUCM/CMS', uac))
-  uac.on('destroy', () => handleLegClose('BYE from FreeSWITCH', uas))
+  await ensureActiveCallPersisted(callCtx)
+  if (legClosed) return
+
+  log.info(`SIPREC leg established: sessionKey=${sessionKey}, type=${callCtx.callType}, leg=${legLabel}, activeLegs=${callCtx.activeLegs.size}`)
 })
 
 srf.connect({ host: config.drachtio.host, port: config.drachtio.port, secret: config.drachtio.secret })

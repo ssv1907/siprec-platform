@@ -7,8 +7,8 @@
   Binds directly to `SystemHeader` (`SystemHeader.js`):
   1. Management Dropdown Menu (`v-if="hasManageItems"`, `ref="navMenuRef"`):
     - Visible to admins and supervisors; highlights blue when active (`isManageSectionActive`).
-    - Lists `/employees` and `/biometrics` (`auth.canViewEmployees`) plus `/admin`, `/admin/audit`,
-      and `/admin/logs` (`auth.canAccessAdmin`).
+    - Lists `/employees` and `/biometrics` (`auth.canViewEmployees`) plus `/admin`, `/admin/users`,
+      `/admin/audit`, and `/admin/logs` (`auth.canAccessAdmin`).
   2. Primary Desktop Navigation Pills (`hidden md:flex`):
     - `/active`: Turns pulsing rose with live call counter when `health.activeCalls > 0`.
     - `/archive`: Turns pulsing amber with pending AI job counter when `health.queuePending > 0`.
@@ -27,11 +27,11 @@
         : 'bg-white/90 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200/80 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'"
       class="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer"
     >
-      <svg xmlns="http://www.w3.org" class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <svg xmlns="http://w3.org" class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
       </svg>
       <span class="hidden sm:inline">{{ $t('Menu') }}</span>
-      <svg xmlns="http://www.w3.org" class="w-3.5 h-3.5 transition-transform" :class="navMenuOpen ? 'rotate-180' : ''" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <svg xmlns="http://w3.org" class="w-3.5 h-3.5 transition-transform" :class="navMenuOpen ? 'rotate-180' : ''" fill="none" viewBox="0 0 24 24" stroke="currentColor">
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
       </svg>
     </button>
@@ -71,6 +71,16 @@
         class="flex items-center justify-between px-3.5 py-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
       >
         <span>{{ $t('Administration') }}</span>
+      </router-link>
+
+      <router-link
+        v-if="auth.canAccessAdmin"
+        to="/admin/users"
+        @click="closeNavMenu"
+        active-class="bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-semibold"
+        class="flex items-center justify-between px-3.5 py-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+      >
+        <span>{{ $t('Users & Hierarchy (AD)') }}</span>
       </router-link>
 
       <router-link

@@ -23,7 +23,7 @@
       <!-- Top navigation bar (hidden on /login when user is not authenticated) -->
       <system-header v-if="auth.isAuthenticated"></system-header>
 
-      <!-- Active page outlet controlled by vue-router (/active, /archive, /employees, /biometrics, /admin, /login) -->
+      <!-- Active page outlet controlled by vue-router (/active, /archive, /employees, /biometrics, /admin, /admin/users, /login) -->
       <main class="flex-1 w-full">
         <router-view></router-view>
       </main>
@@ -114,9 +114,13 @@
       <%~ include('../partials/cme-gateways-box.html') %>
     </script>
 
-    <!-- Administration (/admin), RBAC user hierarchy box, audit log (/admin/audit), and system logs (/admin/logs) -->
+    <!-- Administration (/admin), RBAC user hierarchy (/admin/users), audit log (/admin/audit), and system logs (/admin/logs) -->
     <script type="text/x-template" id="tpl-users-management-box">
       <%~ include('../partials/users-management-box.html', it) %>
+    </script>
+
+    <script type="text/x-template" id="tpl-users-hierarchy-view">
+      <%~ include('../partials/users-hierarchy-view.html', it) %>
     </script>
 
     <script type="text/x-template" id="tpl-audit-logs-box">

@@ -311,9 +311,28 @@ export async function handleCubeDualStreamInvite({ srf, req, res, fsSipTarget, w
       })
     }
 
-    await ensureActiveCallPersisted(callCtx)
-    const dirSummary = normalizedMetadata.participants.map((p) => p.dn || p.aor).join(' -> ')
-    log.info(`CUBE dual-stream SIPREC established: sessionKey=${sessionKey}, gateway=${gatewayIp || 'unknown'}, Call-ID=${sipCallId}, participants=[${dirSummary}]`)
+    let dialogClosed = false
+    async function closeDualStreamDialog(reason) {
+      if (dialogClosed) return
+      dialogClosed = true
+
+      callCtx.lastLegEndedAt = new Date()
+      for (const item of establishedLegs) {
+        callCtx.activeLegs.delete(item.spec.legKey)
+      }
+
+      await Promise.all([firstUac.connected ? firstUac.destroy().catch(() => {}) : Promise.resolve(), secondUac.connected ? secondUac.destroy().catch(() => {}) : Promise.resolve(), uas && uas.connected ? uas.destroy().catch(() => {}) : Promise.resolve()])
+
+      log.info(`CUBE dual-stream SIPREC terminated (${reason}): sessionKey=${sessionKey}, remaining legs=${callCtx.activeLegs.size}`)
+
+      if (callCtx.activeLegs.size > 0 || callCtx.finalizing) return
+      scheduleCallFinalize(sessionKey, callCtx)
+    }
+
+    // Attach destroy listeners synchronously before any async DB calls to catch instant forked BYEs
+    uas.on('destroy', () => closeDualStreamDialog('BYE from Cisco CUBE'))
+    firstUac.on('destroy', () => closeDualStreamDialog('BYE from FreeSWITCH (leg 1)'))
+    secondUac.on('destroy', () => closeDualStreamDialog('BYE from FreeSWITCH (leg 2)'))
 
     uas.on('modify', async (modReq, modRes) => {
       const contentType = getHeaderCaseInsensitive(modReq, 'Content-Type')
@@ -344,27 +363,16 @@ export async function handleCubeDualStreamInvite({ srf, req, res, fsSipTarget, w
       }
     })
 
-    let dialogClosed = false
-    async function closeDualStreamDialog(reason) {
-      if (dialogClosed) return
-      dialogClosed = true
-
-      callCtx.lastLegEndedAt = new Date()
-      for (const item of establishedLegs) {
-        callCtx.activeLegs.delete(item.spec.legKey)
-      }
-
-      await Promise.all([firstUac.connected ? firstUac.destroy().catch(() => {}) : Promise.resolve(), secondUac.connected ? secondUac.destroy().catch(() => {}) : Promise.resolve(), uas && uas.connected ? uas.destroy().catch(() => {}) : Promise.resolve()])
-
-      log.info(`CUBE dual-stream SIPREC terminated (${reason}): sessionKey=${sessionKey}, remaining legs=${callCtx.activeLegs.size}`)
-
-      if (callCtx.activeLegs.size > 0 || callCtx.finalizing) return
-      scheduleCallFinalize(sessionKey, callCtx)
+    if (!uas.connected || !firstUac.connected || !secondUac.connected) {
+      await closeDualStreamDialog('Early BYE during CUBE setup')
+      return
     }
 
-    uas.on('destroy', () => closeDualStreamDialog('BYE from Cisco CUBE'))
-    firstUac.on('destroy', () => closeDualStreamDialog('BYE from FreeSWITCH (leg 1)'))
-    secondUac.on('destroy', () => closeDualStreamDialog('BYE from FreeSWITCH (leg 2)'))
+    await ensureActiveCallPersisted(callCtx)
+    if (dialogClosed) return
+
+    const dirSummary = normalizedMetadata.participants.map((p) => p.dn || p.aor).join(' -> ')
+    log.info(`CUBE dual-stream SIPREC established: sessionKey=${sessionKey}, gateway=${gatewayIp || 'unknown'}, Call-ID=${sipCallId}, participants=[${dirSummary}]`)
   } catch (err) {
     req.removeListener('cancel', onInviteCancel)
     log.error(`CUBE dual-stream B2BUA setup error (Call-ID=${sipCallId}, sessionKey=${sessionKey}):`, err)

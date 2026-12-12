@@ -12,6 +12,7 @@ import path from 'node:path'
 import { config } from '../../core/config.js'
 import { createLogger } from '../../core/logger.js'
 import { summarizeCallTranscript } from '../../integrations/llama/client.js'
+import { getAiRuntimeSettings } from '../settings/settingsService.js'
 import { runAdHocPipeline } from './adHocPipeline.js'
 import { normalizeToMono16k, splitStereoChannels } from './audioProcessor.js'
 import { inspectAudioFile } from './mediaExec.js'
@@ -115,8 +116,11 @@ export async function processSingleJob(jobContext) {
       await updateProcessingStage(jobId, 'llm_summary', stageTimingsMs)
       const contextHint = call.call_type === 'adhoc' ? 'Ad-Hoc telephone conference CUCM / Cisco Meeting Server' : call.call_type === 'conference' ? `Video conference "${call.cms_space_uri || call.cms_call_id || 'Untitled'}" ` : `1-on-1 phone call ${call.caller_dn || '?'} -> ${call.callee_dn || '?'}`
 
+      const aiSettings = await getAiRuntimeSettings()
+      const targetLang = aiSettings.translationEnabled ? aiSettings.translationTargetLang || 'ru' : detectedLanguage || 'ru'
+
       try {
-        llmSummary = await summarizeCallTranscript(formattedDialog, { contextHint })
+        llmSummary = await summarizeCallTranscript(formattedDialog, { contextHint, targetLang })
       } catch (llmErr) {
         log.warn(`[callId=${callId}] LLM summary unavailable, saving result without protocol:`, llmErr?.message || llmErr)
       }
