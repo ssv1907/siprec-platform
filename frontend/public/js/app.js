@@ -10,7 +10,8 @@
  */
 
 import { createApp } from 'vue'
-import { SystemHeader } from './components/layout/SystemHeader.js'
+import { AppFooter } from './components/layout/footer.js'
+import { AppHeader } from './components/layout/header.js'
 import { AlertBanner, AsrProviderBadge, SseStatusBadge, TablePagination } from './components/uiPrimitives.js'
 import { i18nState, refreshSupportedLocales, setUiLocale, SUPPORTED_UI_LOCALES, t } from './i18n/index.js'
 import { router } from './router/index.js'
@@ -34,7 +35,8 @@ app.component('AlertBanner', AlertBanner)
 app.component('SseStatusBadge', SseStatusBadge)
 app.component('AsrProviderBadge', AsrProviderBadge)
 app.component('TablePagination', TablePagination)
-app.component('SystemHeader', SystemHeader)
+app.component('AppHeader', AppHeader)
+app.component('AppFooter', AppFooter)
 app.use(router)
 
 // Redirect to /login and clear stale auth state whenever any API call returns HTTP 401

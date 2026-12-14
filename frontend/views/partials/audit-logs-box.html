@@ -66,26 +66,5 @@
     </table>
   </div>
 
-  <!-- Previous / Next pagination bar (shown when `total > limit`) -->
-  <div v-if="total > limit" class="px-5 py-3.5 bg-slate-50/80 dark:bg-slate-800/50 border-t border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-600 dark:text-slate-400">
-    <div>{{ $t('Showing') }} <strong class="text-slate-900 dark:text-white">{{ offset + 1 }}–{{ Math.min(offset + logs.length, total) }}</strong> {{ $t('of') }} <strong class="text-slate-900 dark:text-white">{{ total }}</strong></div>
-    <div class="flex items-center gap-1.5">
-      <button
-        type="button"
-        @click="$emit('prev-page')"
-        :disabled="offset === 0 || loading"
-        class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 font-medium text-slate-700 dark:text-slate-200 disabled:opacity-50 transition-colors cursor-pointer"
-      >
-        &larr; {{ $t('Previous') }}
-      </button>
-      <button
-        type="button"
-        @click="$emit('next-page')"
-        :disabled="offset + limit >= total || loading"
-        class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 font-medium text-slate-700 dark:text-slate-200 disabled:opacity-50 transition-colors cursor-pointer"
-      >
-        {{ $t('Next') }} &rarr;
-      </button>
-    </div>
-  </div>
+  <table-pagination :total="total" :limit="limit" :offset="offset" :current-count="logs.length" :loading="loading" @prev-page="$emit('prev-page')" @next-page="$emit('next-page')" @go-to-page="$emit('go-to-page', $event)"></table-pagination>
 </section>

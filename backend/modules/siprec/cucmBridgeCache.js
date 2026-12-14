@@ -79,7 +79,7 @@ export async function refreshCucmBridgeCache(force = false) {
 
 /**
  * Classifies an `isfocus` conference call leg using the cached CUCM device inventory
- * (falling back to the `b00...` CUCM conference bridge DN prefix heuristic when uncached).
+ * (falling back to CUCM conference bridge naming/DN heuristics when uncached).
  *
  * @param {string} farDevice - Remote CUCM device name (`x-farenddevice`).
  * @param {string} [farAddr=''] - Remote address/DN (`x-farendaddr`).
@@ -110,11 +110,11 @@ export function classifyConferenceByCucmDevice(farDevice, farAddr = '') {
     }
   }
 
-  // Fallback heuristic: CUCM hardware/software conference bridges typically allocate b00* DNs
+  // Fallback heuristics: CUCM conference bridge DNs (b00*) or device names (*-CB, CFB-*)
   const addrLower = String(farAddr || '')
     .trim()
     .toLowerCase()
-  if (addrLower.startsWith('b00')) {
+  if (addrLower.startsWith('b00') || key.endsWith('-CB') || key.endsWith('_CB') || key.startsWith('CFB')) {
     return { callType: 'adhoc', sourceSystem: 'cucm', matchedDevice: null }
   }
 

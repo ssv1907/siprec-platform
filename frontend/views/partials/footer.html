@@ -1,0 +1,21 @@
+<!-- frontend/views/partials/footer.html -->
+<!-- Copyright 2026 Sergey Sergeev -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+<!--
+  Vue 3 x-template partial (`#tpl-footer`) for `AppFooter` (`components/layout/footer.js`).
+  Renders the sticky bottom bar with copyright on the left, `#footer-pagination` centered
+  strictly at the horizontal midpoint of the page, and app version on the right.
+-->
+<footer class="sticky bottom-0 z-20 mt-auto border-t border-slate-200/80 dark:border-slate-800/80 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md transition-colors duration-200">
+  <div class="relative w-full max-w-[1800px] mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-col lg:flex-row items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+    <div class="shrink-0">&copy; <%= new Date().getFullYear() %> {{ $t('Development & Architecture: Sergey Sergeev') }}</div>
+
+    <!-- Target slot for <Teleport to="#footer-pagination"> from TablePagination -->
+    <div id="footer-pagination" class="lg:absolute lg:left-1/2 lg:-translate-x-1/2 flex items-center justify-center"></div>
+
+    <div class="flex items-center gap-3 shrink-0">
+      <span class="font-mono">v<%= it.appVersion %></span>
+    </div>
+  </div>
+</footer>

@@ -1,9 +1,9 @@
-// frontend/public/js/components/layout/SystemHeader.js
+// frontend/public/js/components/layout/header.js
 // Copyright 2026 Sergey Sergeev
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * @fileoverview Global application navigation bar component (`#tpl-system-header`).
+ * @fileoverview Global application navigation bar component (`#tpl-header`).
  * Manages responsive navigation and user account dropdowns, light/dark theme persistence,
  * live backend health indicator polling (`healthStore`), and user logout.
  */
@@ -21,9 +21,9 @@ const ROLE_TITLES = {
   controller: 'Controller',
 }
 
-/** Global top navigation bar component bound to `#tpl-system-header`. */
-export const SystemHeader = {
-  template: '#tpl-system-header',
+/** Global top navigation bar component bound to `#tpl-header`. */
+export const AppHeader = {
+  template: '#tpl-header',
   setup() {
     const router = useRouter()
     const route = useRoute()

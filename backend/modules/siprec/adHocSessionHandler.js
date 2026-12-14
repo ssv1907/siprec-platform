@@ -65,7 +65,7 @@ export async function finalizeAdHocSession(callCtx, { endedAt, durationSec, minD
         startedAt,
       }))
 
-    await promoteCallToAdHoc(callRowId, metadata.participants)
+    await promoteCallToAdHoc(callRowId, metadata.participants, finalWavPath)
     await enqueueCallForAiProcessing(callRowId, endedAt, durationSec)
     log.info(`Ad-hoc conference callId=${callRowId} merged into a single WAV and queued for AI processing.`)
     return callRowId

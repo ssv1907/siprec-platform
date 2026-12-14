@@ -60,7 +60,7 @@ export const SseStatusBadge = defineComponent({
   `,
 })
 
-/** Reusable windowed table pagination footer with direct page jumping and Previous/Next buttons. */
+/** Reusable windowed table pagination teleported into `#footer-pagination` with direct page jumping and Previous/Next buttons. */
 export const TablePagination = defineComponent({
   name: 'TablePagination',
   props: {
@@ -108,40 +108,43 @@ export const TablePagination = defineComponent({
     }
   },
   template: `
-    <div v-if="total > limit" class="px-5 py-3 bg-slate-50/80 dark:bg-slate-800/50 border-t border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 dark:text-slate-400">
-      <div>{{ $t('Showing') }} <strong class="text-slate-900 dark:text-white">{{ offset + 1 }}–{{ Math.min(offset + currentCount, total) }}</strong> {{ $t('of') }} <strong class="text-slate-900 dark:text-white">{{ total }}</strong></div>
+    <teleport to="#footer-pagination">
+      <div v-if="total > limit" class="w-full flex flex-wrap items-center justify-center gap-4 text-xs text-slate-600 dark:text-slate-400">
+        <div class="whitespace-nowrap">{{ $t('Showing') }} <strong class="text-slate-900 dark:text-white">{{ offset + 1 }}–{{ Math.min(offset + currentCount, total) }}</strong> {{ $t('of') }} <strong class="text-slate-900 dark:text-white">{{ total }}</strong></div>
 
-      <div class="flex items-center gap-1">
-        <template v-for="(p, idx) in visiblePages" :key="idx">
-          <span v-if="p === '...' " class="px-2 py-1 text-slate-400 select-none">…</span>
+        <div class="flex items-center gap-1.5">
           <button
-            v-else
             type="button"
-            @click="selectPage(p)"
-            :disabled="loading"
-            :class="p === currentPage
-              ? 'bg-blue-600 text-white border-blue-600 font-semibold shadow-xs'
-              : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 font-medium text-xs transition-colors cursor-pointer disabled:opacity-50'"
-            class="min-w-[28px] h-7 px-2 rounded-lg border text-xs transition-colors cursor-pointer disabled:opacity-50"
-          >{{ p }}</button>
-        </template>
-      </div>
+            @click="$emit('prev-page')"
+            :disabled="offset === 0 || loading"
+            class="h-6 px-2.5 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 font-medium text-slate-700 dark:text-slate-200 disabled:opacity-50 transition-colors cursor-pointer"
+          >&larr; {{ $t('Previous') }}</button>
 
-      <div class="flex items-center gap-1.5">
-        <button
-          type="button"
-          @click="$emit('prev-page')"
-          :disabled="offset === 0 || loading"
-          class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 font-medium text-slate-700 dark:text-slate-200 disabled:opacity-50 transition-colors cursor-pointer"
-        >&larr; {{ $t('Previous') }}</button>
-        <button
-          type="button"
-          @click="$emit('next-page')"
-          :disabled="offset + limit >= total || loading"
-          class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 font-medium text-slate-700 dark:text-slate-200 disabled:opacity-50 transition-colors cursor-pointer"
-        >{{ $t('Next') }} &rarr;</button>
+          <div class="flex items-center gap-1">
+            <template v-for="(p, idx) in visiblePages" :key="idx">
+              <span v-if="p === '...'" class="px-1.5 py-0.5 text-slate-400 select-none">…</span>
+              <button
+                v-else
+                type="button"
+                @click="selectPage(p)"
+                :disabled="loading"
+                :class="p === currentPage
+                  ? 'bg-blue-600 text-white border-blue-600 font-semibold shadow-xs'
+                  : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 font-medium text-xs transition-colors cursor-pointer disabled:opacity-50'"
+                class="min-w-[26px] h-6 px-1.5 rounded-md border text-xs transition-colors cursor-pointer disabled:opacity-50"
+              >{{ p }}</button>
+            </template>
+          </div>
+
+          <button
+            type="button"
+            @click="$emit('next-page')"
+            :disabled="offset + limit >= total || loading"
+            class="h-6 px-2.5 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 font-medium text-slate-700 dark:text-slate-200 disabled:opacity-50 transition-colors cursor-pointer"
+          >{{ $t('Next') }} &rarr;</button>
+        </div>
       </div>
-    </div>
+    </teleport>
   `,
 })
 

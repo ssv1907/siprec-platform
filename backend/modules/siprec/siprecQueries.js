@@ -149,24 +149,26 @@ export async function createIncomingSiprecCall({ sipCallId, metadata, cmsDetails
 }
 
 /**
- * Upgrades an existing `'1on1'` call to `'adhoc'` when a conference leg joins mid-call,
- * recording the media bridge label and inserting any newly discovered participants.
+ * Promotes an active `'1on1'` call record to `'adhoc'` and ensures `work_wav_path`
+ * and any newly joined conference participants are persisted.
  *
  * @param {string|number} callId - Existing `calls.id`.
- * @param {Array<{ aor?: string, dn?: string, displayName?: string, deviceName?: string, channelRole?: string }>} [newParticipants=[]]
+ * @param {Array<Object>} [newParticipants=[]] - Participants collected across Ad-Hoc legs.
+ * @param {string|null} [wavFilePath=null] - Mixed mono WAV path to persist if `work_wav_path` is empty.
  * @returns {Promise<void>}
  */
-export async function promoteCallToAdHoc(callId, newParticipants = []) {
+export async function promoteCallToAdHoc(callId, newParticipants = [], wavFilePath = null) {
   if (!callId) return
   await withTransaction(async (client) => {
     const bridgePart = newParticipants.find((p) => p.channelRole === 'far_end' && p.deviceName)
     const mediaResourceLabel = bridgePart?.deviceName ? (bridgePart.dn ? `${bridgePart.deviceName} (${bridgePart.dn})` : bridgePart.deviceName) : null
     await client.query(
       `UPDATE calls
-       SET call_type = 'adhoc',
-           cms_space_uri = COALESCE(NULLIF(cms_space_uri, ''), $2)
-       WHERE id = $1 AND call_type = '1on1'`,
-      [callId, mediaResourceLabel],
+       SET call_type     = CASE WHEN call_type = '1on1' THEN 'adhoc' ELSE call_type END,
+           cms_space_uri = COALESCE(NULLIF(cms_space_uri, ''), $2),
+           work_wav_path = COALESCE(NULLIF(work_wav_path, ''), $3)
+       WHERE id = $1`,
+      [callId, mediaResourceLabel, wavFilePath],
     )
 
     const existingRes = await client.query(`SELECT sip_aor, device_name FROM call_participants WHERE call_id = $1`, [callId])

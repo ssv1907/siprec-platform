@@ -8,7 +8,8 @@ import { t } from '../i18n/index.js'
 export function useDynamicPageLimit({ reservedPx = 380, rowHeightPx = 48, minRows = 5, maxRows = 100, onLimitChange = null } = {}) {
   const computeLimit = () => {
     const viewportHeight = typeof window !== "undefined" ? window.innerHeight : 900
-    const raw = Math.floor((viewportHeight - reservedPx) / rowHeightPx)
+    const effectiveReservedPx = Math.max(120, reservedPx - 54)
+    const raw = Math.floor((viewportHeight - effectiveReservedPx) / rowHeightPx)
     return Math.max(minRows, Math.min(maxRows, raw))
   }
 

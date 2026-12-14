@@ -100,17 +100,17 @@ export async function fetchModelsAudit() {
 }
 
 /**
- * Fetches all Conference Bridge (`tkclass = 5`) and SIP Trunk (`tkclass = 18`) devices configured in CUCM.
+ * Fetches all Conference Bridge (`tkclass = 4`) and SIP Trunk (`tkclass = 18`) devices configured in CUCM.
  *
  * @returns {Promise<Array<{ name: string, className: 'Conference Bridge'|'Trunk', modelName: string }>>}
  */
 export async function fetchBridgeAndTrunkDevices() {
-  // CUCM tkclass enum: 5 = Conference Bridge, 18 = Trunk
+  // CUCM typeclass enum: 4 = Conference Bridge, 5 = Media Termination Point, 18 = Trunk
   const sql = `
     SELECT d.name, d.tkclass, tm.name AS model_name
     FROM device d
     JOIN typemodel tm ON tm.enum = d.tkmodel
-    WHERE d.tkclass IN (5, 18)
+    WHERE d.tkclass IN (4, 18)
     ORDER BY d.tkclass, d.name
   `
   const rows = await executeSqlQuery(sql)
@@ -118,7 +118,7 @@ export async function fetchBridgeAndTrunkDevices() {
     .filter((r) => r.name)
     .map((r) => ({
       name: String(r.name).trim(),
-      className: Number(r.tkclass) === 5 ? 'Conference Bridge' : 'Trunk',
+      className: Number(r.tkclass) === 4 ? 'Conference Bridge' : 'Trunk',
       modelName: String(r.model_name || '').trim(),
     }))
 }
