@@ -4,8 +4,8 @@
 
 /**
  * @fileoverview Client-side Vue Router configuration (`frontend/public/js/router/index.js`).
- * Defines HTML5 history routes for active/archive calls, employees, biometrics, and admin panels,
- * and enforces authentication plus RBAC route guards (`requireEmployees`, `requireAdmin`).
+ * Defines HTML5 history routes for active/archive calls, employees, biometrics, and admin/user panels,
+ * and enforces authentication plus RBAC route guards (`requireEmployees`, `requireUsers`, `requireAdmin`).
  */
 
 import { createRouter, createWebHistory } from 'vue-router'
@@ -28,7 +28,7 @@ const routes = [
   { path: '/employees', component: employeesView, meta: { requireEmployees: true } },
   { path: '/biometrics', component: biometricsView, meta: { requireEmployees: true } },
   { path: '/admin', component: adminView, meta: { requireAdmin: true } },
-  { path: '/admin/users', component: usersHierarchyView, meta: { requireAdmin: true } },
+  { path: '/admin/users', component: usersHierarchyView, meta: { requireUsers: true } },
   { path: '/admin/audit', component: auditLogsView, meta: { requireAdmin: true } },
   { path: '/admin/logs', component: systemLogsView, meta: { requireAdmin: true } },
 ]
@@ -52,6 +52,10 @@ router.beforeEach(async (/** @type {any} */ to) => {
   }
 
   if (to.meta.requireAdmin && !authStore.canAccessAdmin) {
+    return '/active'
+  }
+
+  if (to.meta.requireUsers && !authStore.canManageUsers) {
     return '/active'
   }
 

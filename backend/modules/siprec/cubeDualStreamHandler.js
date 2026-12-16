@@ -11,7 +11,7 @@ import path from 'node:path'
 import { createLogger } from '../../core/logger.js'
 import { expandCmeExtensionDn, extractGatewayIp } from './cmeGatewayCache.js'
 import { getHeaderCaseInsensitive, splitSiprecBody } from './siprecMimeHelper.js'
-import { ensureActiveCallPersisted, getOrCreateCallContext, registerLegTrack, removeCallContextIfEmpty, scheduleCallFinalize } from './siprecSessionRegistry.js'
+import { ensureActiveCallPersisted, getOrCreateCallContext, registerLegTrack, removeCallContextIfEmpty, scheduleCallFinalize, startDialogKeepAlive } from './siprecSessionRegistry.js'
 
 const log = createLogger('CUBE-SIPREC')
 
@@ -134,6 +134,7 @@ function normalizeCubeCallDirectionAndRoles(req, sipCallId, metadata) {
     gatewayIp,
   }
 }
+
 /**
  * Splits a multi-stream SDP offer into individual single-stream SDP offers (`nearend` / `farend`).
  *
@@ -158,7 +159,6 @@ function buildSingleStreamOffers(sdp, legRoleByLabel) {
     }
   })
 }
-
 /**
  * Merges two single-stream SDP answers returned by FreeSWITCH into a dual-stream SDP answer.
  *
@@ -294,23 +294,6 @@ export async function handleCubeDualStreamInvite({ srf, req, res, fsSipTarget, w
       { spec: secondLegSpec, uac: secondUac },
     ]
 
-    for (const item of establishedLegs) {
-      callCtx.activeLegs.set(item.spec.legKey, {
-        uas,
-        uac: item.uac,
-        legLabel: item.spec.legLabel,
-        legWavPath: item.spec.legWavPath,
-      })
-      registerLegTrack(callCtx, {
-        legKey: item.spec.legKey,
-        legLabel: item.spec.legLabel,
-        legWavPath: item.spec.legWavPath,
-        legStartedAt,
-        metadata: normalizedMetadata,
-        isMirrorDuplicate,
-      })
-    }
-
     let dialogClosed = false
     async function closeDualStreamDialog(reason) {
       if (dialogClosed) return
@@ -327,6 +310,25 @@ export async function handleCubeDualStreamInvite({ srf, req, res, fsSipTarget, w
 
       if (callCtx.activeLegs.size > 0 || callCtx.finalizing) return
       scheduleCallFinalize(sessionKey, callCtx)
+    }
+
+    for (const item of establishedLegs) {
+      callCtx.activeLegs.set(item.spec.legKey, {
+        uas,
+        uac: item.uac,
+        legLabel: item.spec.legLabel,
+        legWavPath: item.spec.legWavPath,
+        keepAliveFailures: 0,
+        onStaleClose: (reason) => closeDualStreamDialog(reason),
+      })
+      registerLegTrack(callCtx, {
+        legKey: item.spec.legKey,
+        legLabel: item.spec.legLabel,
+        legWavPath: item.spec.legWavPath,
+        legStartedAt,
+        metadata: normalizedMetadata,
+        isMirrorDuplicate,
+      })
     }
 
     // Attach destroy listeners synchronously before any async DB calls to catch instant forked BYEs
@@ -367,6 +369,8 @@ export async function handleCubeDualStreamInvite({ srf, req, res, fsSipTarget, w
       await closeDualStreamDialog('Early BYE during CUBE setup')
       return
     }
+
+    startDialogKeepAlive(sessionKey, callCtx)
 
     await ensureActiveCallPersisted(callCtx)
     if (dialogClosed) return

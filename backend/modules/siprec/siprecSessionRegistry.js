@@ -10,10 +10,10 @@
 
 import { createLogger } from '../../core/logger.js'
 import { createIncomingSiprecCall } from './siprecQueries.js'
-import { ADHOC_FINALIZE_GRACE_MS, ONE_ON_ONE_FINALIZE_GRACE_MS, drainAllActiveCallsWithStore, scheduleCallFinalizeWithStore } from './siprecSessionLifecycle.js'
+import { ADHOC_FINALIZE_GRACE_MS, ONE_ON_ONE_FINALIZE_GRACE_MS, drainAllActiveCallsWithStore, scheduleCallFinalizeWithStore, startDialogKeepAlive, stopDialogKeepAlive } from './siprecSessionLifecycle.js'
 
 export { deriveLegLabel, deriveSessionKey } from './siprecCorrelation.js'
-export { ADHOC_FINALIZE_GRACE_MS, ONE_ON_ONE_FINALIZE_GRACE_MS }
+export { ADHOC_FINALIZE_GRACE_MS, ONE_ON_ONE_FINALIZE_GRACE_MS, startDialogKeepAlive, stopDialogKeepAlive }
 export { registerLegTrack } from './siprecTrackRecorder.js'
 
 const log = createLogger('SIPREC-REGISTRY')
@@ -74,10 +74,6 @@ export function resolveExistingCallForInvite(metadata, rawSessionKey) {
  */
 export function getOrCreateCallContext({ sessionKey, metadata, finalWavPath, startedAt, legLabel }) {
   let callCtx = activeCalls.get(sessionKey)
-  if (callCtx?.orphanLegTimer) {
-    clearTimeout(callCtx.orphanLegTimer)
-    callCtx.orphanLegTimer = null
-  }
   if (callCtx?.finalizeTimer) {
     clearTimeout(callCtx.finalizeTimer)
     callCtx.finalizeTimer = null
@@ -100,7 +96,7 @@ export function getOrCreateCallContext({ sessionKey, metadata, finalWavPath, sta
       recordedTracks: [],
       finalizing: false,
       finalizeTimer: null,
-      orphanLegTimer: null,
+      keepAliveTimer: null,
       lastLegEndedAt: null,
     }
     activeCalls.set(sessionKey, callCtx)
@@ -128,10 +124,7 @@ export function getOrCreateCallContext({ sessionKey, metadata, finalWavPath, sta
  */
 export function removeCallContextIfEmpty(sessionKey, callCtx) {
   if (callCtx.activeLegs.size === 0 && callCtx.recordedLegFiles.length === 0 && !callCtx.finalizeTimer) {
-    if (callCtx.orphanLegTimer) {
-      clearTimeout(callCtx.orphanLegTimer)
-      callCtx.orphanLegTimer = null
-    }
+    stopDialogKeepAlive(callCtx)
     if (activeCalls.get(sessionKey) === callCtx) {
       activeCalls.delete(sessionKey)
     }

@@ -4,13 +4,14 @@
 
 /**
  * @fileoverview Express router for Active Directory login, session introspection (`/api/auth/*`),
- * and admin-only platform user provisioning and RBAC management (`/api/users/*`).
+ * and role-scoped platform user provisioning and RBAC management (`/api/users/*`).
  */
 
 import { Router } from 'express'
 import { requireAuth, requireRole } from './authMiddleware.js'
-import { ALLOWED_ROLES, deletePlatformUser, listPlatformUsers, loginWithActiveDirectory, provisionPlatformUser, searchDirectoryUsers, updatePlatformUser } from './authService.js'
+import { ALLOWED_ROLES, loginWithActiveDirectory, searchDirectoryUsers } from './authService.js'
 import { createRateLimiter } from './rateLimiter.js'
+import { deletePlatformUser, listPlatformUsers, provisionPlatformUser, updatePlatformUser } from './userManagementService.js'
 
 /** Express router for `/api/auth/*` and `/api/users/*`. */
 export const authRouter = Router()
@@ -65,9 +66,9 @@ authRouter.get('/api/auth/me', requireAuth, (req, res) => {
 
 /**
  * `GET /api/users/ad-search`
- * Searches Active Directory users for admin provisioning (minimum 2 characters in `?q=`).
+ * Searches Active Directory users for admin/supervisor provisioning (minimum 2 characters in `?q=`).
  */
-authRouter.get('/api/users/ad-search', requireAuth, requireRole('admin'), async (req, res, next) => {
+authRouter.get('/api/users/ad-search', requireAuth, requireRole('admin', 'supervisor'), async (req, res, next) => {
   try {
     const q = String(req.query.q || '').trim()
     if (q.length < 2) {
@@ -82,11 +83,11 @@ authRouter.get('/api/users/ad-search', requireAuth, requireRole('admin'), async 
 
 /**
  * `GET /api/users`
- * Lists all provisioned platform users (admin only).
+ * Lists provisioned platform users visible to the caller (`admin` -> all; `supervisor` -> self + subordinates).
  */
-authRouter.get('/api/users', requireAuth, requireRole('admin'), async (_req, res, next) => {
+authRouter.get('/api/users', requireAuth, requireRole('admin', 'supervisor'), async (req, res, next) => {
   try {
-    const users = await listPlatformUsers()
+    const users = await listPlatformUsers(req.user)
     return res.json({ users })
   } catch (err) {
     return next(err)
@@ -95,11 +96,11 @@ authRouter.get('/api/users', requireAuth, requireRole('admin'), async (_req, res
 
 /**
  * `POST /api/users`
- * Provisions a new platform user with an assigned role (`admin`, `supervisor`, or `controller`).
+ * Provisions a new platform user (`admin` -> `supervisor`/`admin`; `supervisor` -> `controller`).
  *
  * Body JSON: `{ username: string, email?: string, fullName?: string, role: string, supervisorId?: number|null }`
  */
-authRouter.post('/api/users', requireAuth, requireRole('admin'), async (req, res, next) => {
+authRouter.post('/api/users', requireAuth, requireRole('admin', 'supervisor'), async (req, res, next) => {
   try {
     const { username, email, fullName, role, supervisorId = null } = req.body || {}
     if (typeof username !== 'string' || !username.trim() || !ALLOWED_ROLES.includes(role)) {
@@ -125,9 +126,9 @@ authRouter.post('/api/users', requireAuth, requireRole('admin'), async (req, res
 
 /**
  * `PATCH /api/users/:id`
- * Updates a platform user's `role`, `isActive` flag, or `supervisorId` (admin only).
+ * Updates a platform user's `role`, `isActive` flag, or `supervisorId`.
  */
-authRouter.patch('/api/users/:id', requireAuth, requireRole('admin'), async (req, res, next) => {
+authRouter.patch('/api/users/:id', requireAuth, requireRole('admin', 'supervisor'), async (req, res, next) => {
   try {
     const targetId = Number(req.params.id)
     if (!Number.isInteger(targetId) || targetId <= 0) {
@@ -160,9 +161,9 @@ authRouter.patch('/api/users/:id', requireAuth, requireRole('admin'), async (req
 
 /**
  * `DELETE /api/users/:id`
- * Deletes a platform user account by ID (admin only).
+ * Deletes a platform user account by ID (`admin` -> any except last admin; `supervisor` -> own controllers).
  */
-authRouter.delete('/api/users/:id', requireAuth, requireRole('admin'), async (req, res, next) => {
+authRouter.delete('/api/users/:id', requireAuth, requireRole('admin', 'supervisor'), async (req, res, next) => {
   try {
     const targetId = Number(req.params.id)
     if (!Number.isInteger(targetId) || targetId <= 0) {

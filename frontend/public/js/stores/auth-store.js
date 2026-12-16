@@ -30,6 +30,14 @@ export const authStore = {
     return state.user?.role === 'admin' || state.user?.role === 'supervisor'
   },
 
+  get canManageUsers() {
+    return state.user?.role === 'admin' || state.user?.role === 'supervisor'
+  },
+
+  get canAssignDevices() {
+    return state.user?.role === 'admin' || state.user?.role === 'supervisor'
+  },
+
   get canManageBiometrics() {
     return state.user?.role === 'admin'
   },

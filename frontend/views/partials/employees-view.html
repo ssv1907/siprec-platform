@@ -4,24 +4,19 @@
 
 <!--
   Vue 3 x-template partial (`#tpl-employees-view`) for `EmployeesView` (`employeesView.js`, `/employees` route).
-  Main CUCM Line Recording management page structured into three sections:
+  Main CUCM Line Recording & Controller Assignment management page:
   1. Dismissible error and success `<alert-banner>` feedback callouts.
-  2. Unified horizontal toolbar:
-      - Title & total active employee counter badge (`total`).
-      - Debounced search input (`searchQuery`).
-      - Recording status filter (`recFilter`: `""` = all, `"on"`, `"off"`).
-      - Admin-only CUCM Recording Profile selector (`selectedProfileUuid` with assigned line counts),
-        Preferred Media Source selector (`selectedMediaSource`: `2` = Phone BiB, `1` = Gateway),
-        and dynamic bulk Enable/Disable Recording button (`executeBulkRecordingAction`).
-  3. `<employees-recording-table>` component displaying per-employee and per-line recording status.
+  2. Unified toolbar with search, recording filter, controller assignment filter,
+     admin-only CUCM recording actions, and supervisor/admin controller assignment controls.
+  3. `<employees-recording-table>` component displaying per-employee and per-line status + assignment metadata.
 -->
 <div class="w-full max-w-[1800px] mx-auto px-4 sm:px-6 lg:px-8 py-4 space-y-3">
   <!-- Dismissible API error and bulk-operation success banners -->
   <alert-banner :message="errorMessage" @close="errorMessage = ''"></alert-banner>
   <alert-banner type="success" :message="successMessage" @close="successMessage = ''"></alert-banner>
 
-  <!-- Unified search, filter, and admin CUCM recording bulk-action toolbar -->
-  <div class="rounded-2xl bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm p-3 shadow-xs border border-slate-200/80 dark:border-slate-800 transition-colors duration-200">
+  <!-- Unified search, filter, and recording / controller assignment toolbar -->
+  <div class="rounded-2xl bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm p-3 shadow-xs border border-slate-200/80 dark:border-slate-800 transition-colors duration-200 space-y-2.5">
     <div class="flex flex-wrap lg:flex-nowrap items-center gap-2.5">
       <!-- Page title & total active employee count badge -->
       <div class="flex items-center gap-2 shrink-0 pr-1">
@@ -29,7 +24,7 @@
         <span class="inline-flex items-center text-xs bg-blue-50/80 dark:bg-blue-950/50 px-2 py-0.5 rounded-full border border-blue-200/80 dark:border-blue-800/60 font-mono font-semibold text-blue-600 dark:text-blue-400">{{ total }}</span>
       </div>
 
-      <!-- Debounced employee/device search input (`searchQuery`) -->
+      <!-- Debounced employee/device/controller search input (`searchQuery`) -->
       <div class="flex-1 min-w-[200px]">
         <input
           v-model.trim="searchQuery"
@@ -40,7 +35,7 @@
         />
       </div>
 
-      <!-- Recording state filter dropdown (`recFilter`: `""` = all, `"on"`, `"off"`) -->
+      <!-- Recording state filter dropdown (`recFilter`) -->
       <div class="relative w-full sm:w-44 shrink-0">
         <select
           v-model="recFilter"
@@ -58,15 +53,85 @@
         </span>
       </div>
 
-      <!-- Admin-only CUCM Recording Profile selector (`selectedProfileUuid`) -->
-      <div v-if="auth.user?.role === 'admin'" class="relative w-full sm:w-72 shrink-0">
+      <!-- Controller assignment filter dropdown (`assignmentFilter`) -->
+      <div class="relative w-full sm:w-52 shrink-0">
         <select
-          v-model="selectedProfileUuid"
-          aria-label="Recording Profile CUCM 15"
+          v-model="assignmentFilter"
+          :aria-label="$t('Controller assignment')"
           class="w-full h-9 appearance-none rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 pl-3 pr-8 text-xs text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition-colors cursor-pointer"
         >
-          <option value="">{{ $t('Recording Profile: not selected') }}</option>
-          <option v-for="prof in recordingProfiles" :key="prof.uuid" :value="prof.uuid">{{ $t('Profile:') }} {{ prof.name }} ({{ prof.endpointCount ?? 0 }})</option>
+          <option value="">{{ $t('Control: all devices') }}</option>
+          <option value="unassigned_recorded">{{ $t('Recorded without controller') }}</option>
+          <option value="assigned">{{ $t('Assigned to controller') }}</option>
+        </select>
+        <span class="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-slate-400">
+          <svg xmlns="http://w3.org" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+          </svg>
+        </span>
+      </div>
+    </div>
+    <!-- Bulk Action Bar: Admin CUCM Recording Controls + Supervisor/Admin Controller Assignment -->
+    <div v-if="auth.canAssignDevices" class="flex flex-wrap items-center gap-2.5 pt-2 border-t border-slate-200/70 dark:border-slate-800/80">
+      <!-- Admin-only CUCM Recording Profile & Media Source controls -->
+      <template v-if="auth.user?.role === 'admin'">
+        <div class="relative w-full sm:w-64 shrink-0">
+          <select
+            v-model="selectedProfileUuid"
+            aria-label="Recording Profile CUCM 15"
+            class="w-full h-9 appearance-none rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 pl-3 pr-8 text-xs text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition-colors cursor-pointer"
+          >
+            <option value="">{{ $t('Recording Profile: not selected') }}</option>
+            <option v-for="prof in recordingProfiles" :key="prof.uuid" :value="prof.uuid">{{ $t('Profile:') }} {{ prof.name }} ({{ prof.endpointCount ?? 0 }})</option>
+          </select>
+          <span class="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-slate-400">
+            <svg xmlns="http://w3.org" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+            </svg>
+          </span>
+        </div>
+
+        <div class="relative w-full sm:w-40 shrink-0">
+          <select
+            v-model.number="selectedMediaSource"
+            :aria-label="$t('Media source')"
+            class="w-full h-9 appearance-none rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 pl-3 pr-8 text-xs text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition-colors cursor-pointer"
+          >
+            <option :value="2">{{ $t('Media: Phone (BiB)') }}</option>
+            <option :value="1">{{ $t('Media: Gateway') }}</option>
+          </select>
+          <span class="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-slate-400">
+            <svg xmlns="http://w3.org" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+            </svg>
+          </span>
+        </div>
+
+        <button
+          type="button"
+          @click="executeBulkRecordingAction"
+          :disabled="!bulkActionState.enabled || bulkProcessing"
+          :class="bulkActionState.mode === 'stop'
+            ? 'bg-rose-600 hover:bg-rose-500 text-white shadow-xs'
+            : 'bg-blue-600 hover:bg-blue-500 text-white shadow-xs'"
+          class="h-9 px-3.5 rounded-xl text-xs font-semibold disabled:opacity-40 transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer shrink-0"
+        >
+          <span v-if="bulkProcessing" class="inline-block w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+          <span>{{ bulkProcessing ? $t('Executing...') : bulkActionState.label }}</span>
+        </button>
+
+        <div class="hidden lg:block h-5 w-px bg-slate-200 dark:bg-slate-700 mx-0.5"></div>
+      </template>
+
+      <!-- Supervisor & Admin Controller Assignment Controls -->
+      <div class="relative w-full sm:w-64 shrink-0">
+        <select
+          v-model="selectedControllerId"
+          :aria-label="$t('Select controller')"
+          class="w-full h-9 appearance-none rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 pl-3 pr-8 text-xs text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition-colors cursor-pointer"
+        >
+          <option value="">{{ $t('Controller: not selected') }}</option>
+          <option v-for="ctrl in assignableControllers" :key="ctrl.id" :value="ctrl.id">{{ ctrl.full_name || ctrl.username }} ({{ ctrl.username }})</option>
         </select>
         <span class="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-slate-400">
           <svg xmlns="http://w3.org" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -75,41 +140,19 @@
         </span>
       </div>
 
-      <!-- Admin-only CUCM Preferred Media Source selector (`2` = Phone BiB, `1` = Gateway) -->
-      <div v-if="auth.user?.role === 'admin'" class="relative w-full sm:w-44 shrink-0">
-        <select
-          v-model.number="selectedMediaSource"
-          :aria-label="$t('Media source')"
-          class="w-full h-9 appearance-none rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 pl-3 pr-8 text-xs text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition-colors cursor-pointer"
-        >
-          <option :value="2">{{ $t('Media: Phone (BiB)') }}</option>
-          <option :value="1">{{ $t('Media: Gateway') }}</option>
-        </select>
-        <span class="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-slate-400">
-          <svg xmlns="http://w3.org" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-          </svg>
-        </span>
-      </div>
-
-      <!-- Admin-only bulk Enable/Disable Recording action button (`bulkActionState` in employeesView.js) -->
       <button
-        v-if="auth.user?.role === 'admin'"
         type="button"
-        @click="executeBulkRecordingAction"
-        :disabled="!bulkActionState.enabled || bulkProcessing"
-        :class="bulkActionState.mode === 'stop'
-          ? 'bg-rose-600 hover:bg-rose-500 text-white shadow-xs'
-          : 'bg-blue-600 hover:bg-blue-500 text-white shadow-xs'"
-        class="h-9 px-4 rounded-xl text-xs font-semibold disabled:opacity-40 transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer shrink-0"
+        @click="assignSelectedEndpoints"
+        :disabled="selectedEndpointIds.length === 0 || !selectedControllerId || assignProcessing"
+        class="h-9 px-3.5 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs disabled:opacity-40 transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer shrink-0"
       >
-        <span v-if="bulkProcessing" class="inline-block w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
-        <span>{{ bulkProcessing ? $t('Executing...') : bulkActionState.label }}</span>
+        <span v-if="assignProcessing" class="inline-block w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+        <span>{{ assignProcessing ? $t('Executing...') : `${$t('Assign controller')} (${selectedEndpointIds.length})` }}</span>
       </button>
     </div>
   </div>
 
-  <!-- Paginated CUCM line recording status table (`EmployeesRecordingTable` component) -->
+  <!-- Paginated CUCM line recording & assignment status table (`EmployeesRecordingTable` component) -->
   <employees-recording-table
     :employees="employees"
     :total="total"
@@ -118,11 +161,13 @@
     :loading="loading"
     :selected-endpoint-ids="selectedEndpointIds"
     :is-all-selected="isAllVisibleSelected"
-    :is-admin="auth.user?.role === 'admin'"
+    :can-select="auth.canAssignDevices"
+    :assign-processing="assignProcessing"
     :sort-indicator="sortIndicator"
     @toggle-select-all="toggleSelectAllVisible"
     @toggle-select-employee="toggleSelectEmployee"
     @toggle-select-endpoint="toggleSelectEndpoint"
+    @unassign-endpoint="unassignEndpoint"
     @sort="toggleSort"
     @prev-page="prevPage"
     @next-page="nextPage"

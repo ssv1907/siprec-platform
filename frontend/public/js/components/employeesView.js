@@ -5,8 +5,8 @@
 /**
  * @fileoverview Vue 3 employee call-recording management view (`EmployeesView`, `#tpl-employees-view`).
  * Displays corporate employees and their CUCM SIP endpoints (`employees-recording-table`),
- * manages multi-endpoint selection, loads CUCM recording profiles for admins, and dispatches
- * bulk enable/disable recording updates via `POST /api/employees/:id/recording`.
+ * manages multi-endpoint selection, loads CUCM recording profiles for admins, dispatches
+ * bulk enable/disable recording updates, and assigns/unassigns endpoints to RBAC controllers.
  */
 
 import { computed, defineComponent, onMounted, onUnmounted, ref, watch } from 'vue'
@@ -38,6 +38,7 @@ export const employeesView = defineComponent({
     })
     const searchQuery = ref('')
     const recFilter = ref('')
+    const assignmentFilter = ref('')
     const sortBy = ref('fullName')
     const sortDir = ref('asc')
 
@@ -51,6 +52,11 @@ export const employeesView = defineComponent({
     const recordingProfiles = ref([])
     const selectedProfileUuid = ref('')
     const selectedMediaSource = ref(2)
+
+    /** @type {{ value: any[] }} */
+    const assignableControllers = ref([])
+    const selectedControllerId = ref('')
+    const assignProcessing = ref(false)
 
     /** @type {ReturnType<typeof setTimeout>|null} */
     let searchDebounceTimer = null
@@ -147,6 +153,17 @@ export const employeesView = defineComponent({
       }
     }
 
+    /** Loads active controllers assignable by the current supervisor or administrator. */
+    async function loadAssignableControllers() {
+      if (!authStore.canAssignDevices) return
+      try {
+        const data = await apiRequest('/api/employees/controllers')
+        assignableControllers.value = Array.isArray(data.controllers) ? data.controllers : []
+      } catch (/** @type {any} */ err) {
+        errorMessage.value = err.message || t('Failed to load data')
+      }
+    }
+
     /** Fetches paginated active employees and their CUCM lines from `/api/employees`. */
     async function loadEmployees() {
       loading.value = true
@@ -161,6 +178,7 @@ export const employeesView = defineComponent({
         })
         if (searchQuery.value) params.set('q', searchQuery.value)
         if (recFilter.value) params.set('recFilter', recFilter.value)
+        if (assignmentFilter.value) params.set('assignmentFilter', assignmentFilter.value)
 
         const data = await apiRequest(`/api/employees?${params.toString()}`)
         employees.value = Array.isArray(data.employees) ? data.employees : []
@@ -177,6 +195,7 @@ export const employeesView = defineComponent({
         loading.value = false
       }
     }
+
     /** Groups selected endpoints by employee and applies CUCM recording changes via `/api/employees/:id/recording`. */
     async function executeBulkRecordingAction() {
       const state = bulkActionState.value
@@ -232,6 +251,54 @@ export const employeesView = defineComponent({
       await Promise.all([loadEmployees(), loadRecordingProfiles()])
     }
 
+    /** Assigns selected endpoints to `selectedControllerId` (strict 1:1 exclusivity enforced by API). */
+    async function assignSelectedEndpoints() {
+      if (selectedEndpointIds.value.length === 0 || !selectedControllerId.value || assignProcessing.value) return
+      assignProcessing.value = true
+      errorMessage.value = ''
+      successMessage.value = ''
+      try {
+        const res = await apiRequest('/api/employees/endpoints/assign', {
+          method: 'POST',
+          body: JSON.stringify({
+            endpointIds: selectedEndpointIds.value,
+            controllerId: Number(selectedControllerId.value),
+          }),
+        })
+        const ctrlName = res.controller?.fullName || res.controller?.username || ''
+        successMessage.value = `${t('Assigned devices')}: ${res.updatedCount} → ${ctrlName}`
+        selectedEndpointIds.value = []
+        await loadEmployees()
+      } catch (/** @type {any} */ err) {
+        errorMessage.value = err.message || t('Operation failed')
+      } finally {
+        assignProcessing.value = false
+      }
+    }
+
+    /** Explicitly unassigns a single endpoint from its current controller. */
+    async function unassignEndpoint(/** @type {number|string} */ endpointId) {
+      if (assignProcessing.value) return
+      assignProcessing.value = true
+      errorMessage.value = ''
+      successMessage.value = ''
+      try {
+        await apiRequest('/api/employees/endpoints/assign', {
+          method: 'POST',
+          body: JSON.stringify({
+            endpointIds: [Number(endpointId)],
+            controllerId: null,
+          }),
+        })
+        successMessage.value = t('Device unassigned')
+        await loadEmployees()
+      } catch (/** @type {any} */ err) {
+        errorMessage.value = err.message || t('Operation failed')
+      } finally {
+        assignProcessing.value = false
+      }
+    }
+
     function toggleSort(/** @type {string} */ columnKey) {
       if (sortBy.value === columnKey) {
         sortDir.value = sortDir.value === 'asc' ? 'desc' : 'asc'
@@ -255,7 +322,7 @@ export const employeesView = defineComponent({
       }, 300)
     })
 
-    watch(recFilter, () => {
+    watch([recFilter, assignmentFilter], () => {
       offset.value = 0
       loadEmployees()
     })
@@ -279,6 +346,7 @@ export const employeesView = defineComponent({
 
     onMounted(() => {
       loadRecordingProfiles()
+      loadAssignableControllers()
       loadEmployees()
     })
 
@@ -294,6 +362,7 @@ export const employeesView = defineComponent({
       offset,
       searchQuery,
       recFilter,
+      assignmentFilter,
       loading,
       errorMessage,
       successMessage,
@@ -304,11 +373,16 @@ export const employeesView = defineComponent({
       selectedProfileUuid,
       selectedMediaSource,
       bulkActionState,
+      assignableControllers,
+      selectedControllerId,
+      assignProcessing,
       loadEmployees,
       toggleSelectAllVisible,
       toggleSelectEmployee,
       toggleSelectEndpoint,
       executeBulkRecordingAction,
+      assignSelectedEndpoints,
+      unassignEndpoint,
       toggleSort,
       sortIndicator,
       prevPage,

@@ -4,20 +4,22 @@
 
 <!--
   Vue 3 x-template partial (`#tpl-employees-recording-row`) for `EmployeesRecordingRow` (`employeesRecordingRow.js`).
-  Renders one employee row in the CUCM Line Recording management table (`/employees`):
+  Renders one employee row in the CUCM Line Recording & Controller Assignment table (`/employees`):
   - Row highlight (`rowHighlightStyle`): Tints the row amber/rose when an employee's lines have mixed
     recording profiles, mixed media sources, or partial recording enabled (`isRowHighlighted`).
-  - Column 1 (admin-only): Master checkbox (`isAllChecked` / `isIndeterminate`) selecting all lines of this employee.
+  - Column 1 (`canSelect`): Master checkbox (`isAllChecked` / `isIndeterminate`) selecting all lines of this employee.
   - Column 2: Employee full name and CUCM login (`emp.cucm_userid`).
   - Column 3: Department and job title (`emp.department`, `emp.title`).
   - Column 4: Per-endpoint list (`endpoints`) with individual line checkboxes, DN, device name, media source
     (`Phone` vs `Gateway`), active recording badge (`Rec ON` / `Selective`), and CUCM AXL sync error tooltip.
-  - Column 5: Deduplicated CUCM Recording Profile pills (`uniqueProfiles`).
-  - Column 6: Aggregated employee recording status pill (`recordingSummary.state`: `on`, `partial`, `selective`, `off`).
+  - Column 5: Per-endpoint `Supervisor — Controller / Date` assignment pill (`ep.assignment`), unassign button (`×`),
+    or `"Unassigned (recorded)"` indicator when recording is active without a controller.
+  - Column 6: Deduplicated CUCM Recording Profile pills (`uniqueProfiles`).
+  - Column 7: Aggregated employee recording status pill (`recordingSummary.state`: `on`, `partial`, `selective`, `off`).
 -->
 <tr :style="rowHighlightStyle" :class="isRowHighlighted ? 'hover:brightness-95 dark:hover:brightness-110' : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/40'" class="align-middle transition-colors">
-  <!-- Column 1 (Admin-only): Master tri-state checkbox selecting/deselecting all devices of this employee -->
-  <td v-if="isAdmin" class="px-3 py-2 w-9">
+  <!-- Column 1: Master tri-state checkbox selecting/deselecting all devices of this employee -->
+  <td v-if="canSelect" class="px-3 py-2 w-9">
     <input
       v-if="endpoints.length > 0"
       type="checkbox"
@@ -30,13 +32,13 @@
   </td>
 
   <!-- Column 2: Employee full name and CUCM user ID -->
-  <td class="px-3 py-2 max-w-[240px]">
+  <td class="px-3 py-2 max-w-[220px]">
     <div class="font-semibold text-slate-900 dark:text-slate-100 truncate" :title="emp.full_name">{{ emp.full_name }}</div>
     <div class="text-[11px] text-slate-500 dark:text-slate-400 font-mono truncate">{{ emp.cucm_userid || '—' }}</div>
   </td>
 
   <!-- Column 3: Organizational department and job title -->
-  <td class="px-3 py-2 max-w-[260px]">
+  <td class="px-3 py-2 max-w-[220px]">
     <div class="text-slate-800 dark:text-slate-200 truncate" :title="emp.department || ''">{{ emp.department || '—' }}</div>
     <div class="text-[11px] text-slate-500 dark:text-slate-400 truncate" :title="emp.title || ''">{{ emp.title || '—' }}</div>
   </td>
@@ -44,11 +46,11 @@
   <!-- Column 4: Per-device/line list with individual selection checkboxes and CUCM line attributes -->
   <td class="px-3 py-2">
     <div v-if="endpoints.length === 0" class="text-[11px] text-slate-400 dark:text-slate-500">{{ $t('No assigned lines') }}</div>
-    <ul v-else class="space-y-1">
-      <li v-for="ep in endpoints" :key="ep.id" class="flex items-center gap-1.5 text-[11px] whitespace-nowrap">
-        <!-- Individual line checkbox (admin-only, synced with `selectedEndpointIds`) -->
+    <ul v-else class="space-y-1.5">
+      <li v-for="ep in endpoints" :key="ep.id" class="flex items-center gap-1.5 text-[11px] whitespace-nowrap h-6">
+        <!-- Individual line checkbox (synced with `selectedEndpointIds`) -->
         <input
-          v-if="isAdmin"
+          v-if="canSelect"
           type="checkbox"
           :checked="selectedEndpointIds.includes(ep.id)"
           @change="$emit('toggle-select-endpoint', ep.id, $event.target.checked)"
@@ -75,17 +77,50 @@
       </li>
     </ul>
   </td>
+  <!-- Column 5: Per-endpoint Supervisor — Controller / Assignment Date -->
+  <td class="px-3 py-2 w-72">
+    <div v-if="endpoints.length === 0" class="text-[11px] text-slate-400 dark:text-slate-500">—</div>
+    <ul v-else class="space-y-1.5">
+      <li v-for="ep in endpoints" :key="`asg-${ep.id}`" class="flex items-center gap-1.5 text-[11px] whitespace-nowrap h-6">
+        <template v-if="ep.assignment">
+          <span
+            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/60 text-blue-800 dark:text-blue-200 border border-blue-200/80 dark:border-blue-800/60 text-[10px] font-medium max-w-[230px] truncate"
+            :title="`${ep.assignment.assignedByName || '—'} (${formatAssignerRole(ep.assignment.assignedByRole)}) → ${ep.assignment.controllerName || ep.assignment.controllerUsername}`"
+          >
+            <span class="text-slate-500 dark:text-slate-400 truncate">{{ ep.assignment.assignedByName || '—' }}<template v-if="ep.assignment.assignedByRole"> ({{ formatAssignerRole(ep.assignment.assignedByRole) }})</template></span>
+            <span>→</span>
+            <strong class="font-semibold truncate">{{ ep.assignment.controllerName || ep.assignment.controllerUsername }}</strong>
+          </span>
+          <span v-if="ep.assignment.assignedAt" class="font-mono text-[10px] text-slate-500 dark:text-slate-400 shrink-0"> {{ formatAssignmentDate(ep.assignment.assignedAt) }} </span>
+          <button
+            v-if="canUnassignEndpoint(ep)"
+            type="button"
+            @click="$emit('unassign-endpoint', ep.id)"
+            :disabled="assignProcessing"
+            :title="$t('Unassign controller')"
+            class="w-4 h-4 inline-flex items-center justify-center rounded hover:bg-rose-100 dark:hover:bg-rose-950/70 text-rose-600 dark:text-rose-400 disabled:opacity-40 cursor-pointer shrink-0"
+          >
+            ×
+          </button>
+        </template>
+        <template v-else-if="Number(ep.recFlag) === 1 || Number(ep.recFlag) === 2">
+          <span class="inline-flex items-center px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/60 text-[10px] font-medium"> {{ $t('Unassigned (recorded)') }} </span>
+        </template>
+        <span v-else class="text-slate-400 dark:text-slate-500">—</span>
+      </li>
+    </ul>
+  </td>
 
-  <!-- Column 5: Unique CUCM Recording Profile names assigned across this employee's lines -->
-  <td class="px-3 py-2 w-56">
+  <!-- Column 6: Unique CUCM Recording Profile names assigned across this employee's lines -->
+  <td class="px-3 py-2 w-48">
     <div v-if="uniqueProfiles.length > 0" class="flex flex-wrap items-center gap-1">
-      <span v-for="profName in uniqueProfiles" :key="profName" class="inline-block px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/60 text-[11px] font-medium truncate max-w-[210px]" :title="profName"> {{ profName }} </span>
+      <span v-for="profName in uniqueProfiles" :key="profName" class="inline-block px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/60 text-[11px] font-medium truncate max-w-[190px]" :title="profName"> {{ profName }} </span>
     </div>
     <span v-else class="text-[11px] text-slate-400 dark:text-slate-500">{{ $t('No profile') }}</span>
   </td>
 
-  <!-- Column 6: Aggregated employee-level recording status badge (`on`, `partial`, `selective`, `off`) -->
-  <td class="px-3 py-2 w-40 whitespace-nowrap">
+  <!-- Column 7: Aggregated employee-level recording status badge (`on`, `partial`, `selective`, `off`) -->
+  <td class="px-3 py-2 w-36 whitespace-nowrap">
     <template v-if="recordingSummary.state === 'on'">
       <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60">
         <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>

@@ -26,23 +26,27 @@ CREATE TRIGGER trg_users_updated_at
     FOR EACH ROW
     EXECUTE FUNCTION set_updated_at();
 
--- Per-controller visibility ACL rules scoping access to specific employees or entire departments.
+-- Per-controller visibility ACL rules scoping access to specific employees, departments, or CUCM endpoints.
+-- Unique partial index on `endpoint_id` enforces exclusive 1:1 assignment of a recording device to a single controller.
 CREATE TABLE controller_targets (
     id          BIGSERIAL PRIMARY KEY,
     user_id     BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     employee_id BIGINT REFERENCES employees(id) ON DELETE CASCADE,
     department  VARCHAR(255),
+    endpoint_id BIGINT REFERENCES employee_endpoints(id) ON DELETE CASCADE,
     assigned_by BIGINT REFERENCES users(id) ON DELETE SET NULL,
     assigned_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT controller_targets_check CHECK (
-        (employee_id IS NOT NULL AND department IS NULL)
-        OR (employee_id IS NULL AND department IS NOT NULL)
+        (CASE WHEN employee_id IS NOT NULL THEN 1 ELSE 0 END)
+        + (CASE WHEN department IS NOT NULL THEN 1 ELSE 0 END)
+        + (CASE WHEN endpoint_id IS NOT NULL THEN 1 ELSE 0 END) = 1
     )
 );
 
 CREATE INDEX idx_controller_targets_user_id ON controller_targets(user_id);
 CREATE UNIQUE INDEX idx_controller_targets_emp ON controller_targets(user_id, employee_id) WHERE employee_id IS NOT NULL;
 CREATE UNIQUE INDEX idx_controller_targets_dept ON controller_targets(user_id, department) WHERE department IS NOT NULL;
+CREATE UNIQUE INDEX idx_controller_targets_unique_endpoint ON controller_targets(endpoint_id) WHERE endpoint_id IS NOT NULL;
 
 -- Watchlist keywords assigned to a controller for transcript monitoring and highlighting.
 CREATE TABLE controller_keywords (

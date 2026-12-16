@@ -332,5 +332,18 @@
   "Disabled": "Deshabilitado",
   "Delete": "Eliminar",
   "Delete CME gateway": "Eliminar pasarela CME",
-  "No Cisco CME gateways configured yet": "Aún no hay pasarelas Cisco CME configuradas"
+  "No Cisco CME gateways configured yet": "Aún no hay pasarelas Cisco CME configuradas",
+  "Admin": "Admin",
+  "Devices:": "Dispositivos:",
+  "Control: all devices": "Control: todos",
+  "Recorded without controller": "Grabados sin controlador",
+  "Assigned to controller": "Asignados a controlador",
+  "Controller: not selected": "Controlador: no seleccionado",
+  "Assign controller": "Asignar controlador",
+  "Assigned devices": "Dispositivos asignados",
+  "Device unassigned": "Dispositivo desasignado",
+  "Supervisor — Controller / Date": "Supervisor — Controlador / Fecha",
+  "Unassigned (recorded)": "Grabando · Sin asignar",
+  "Add controllers from Active Directory to your team": "Agregue controladores de Active Directory a su equipo",
+  "Add supervisors and administrators from Active Directory": "Agregue supervisores y administradores de Active Directory"
 }

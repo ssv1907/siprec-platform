@@ -332,5 +332,18 @@
   "Disabled": "Отключен",
   "Delete": "Удалить",
   "Delete CME gateway": "Удалить шлюз CME",
-  "No Cisco CME gateways configured yet": "Шлюзы Cisco CME пока не настроены"
+  "No Cisco CME gateways configured yet": "Шлюзы Cisco CME пока не настроены",
+  "Admin": "Админ",
+  "Devices:": "Устройства:",
+  "Control: all devices": "Контроль: все устройства",
+  "Recorded without controller": "Запись без контролера",
+  "Assigned to controller": "Назначены контролеру",
+  "Controller: not selected": "Контролер: не выбран",
+  "Assign controller": "Назначить контролеру",
+  "Assigned devices": "Назначено устройств",
+  "Device unassigned": "Устройство снято с контролера",
+  "Supervisor — Controller / Date": "Супервизор — Контролер / Дата",
+  "Unassigned (recorded)": "Запись вкл. · Не назначен",
+  "Add controllers from Active Directory to your team": "Добавьте контролеров из Active Directory в свою команду",
+  "Add supervisors and administrators from Active Directory": "Добавьте супервизоров и администраторов из Active Directory"
 }

@@ -4,13 +4,14 @@
 
 /**
  * @fileoverview Vue 3 RBAC user administration box (`UsersManagementBox`, `#tpl-users-management-box`).
- * Provides debounced Active Directory user lookup (`/api/users/ad-search`), user creation,
- * last-active-admin protection, and supervisor-to-controller hierarchy assignment.
+ * Provides debounced Active Directory user lookup (`/api/users/ad-search`), role-scoped user provisioning
+ * (`admin` -> `supervisor`/`admin`; `supervisor` -> `controller`), and hierarchy visibility.
  */
 
 import { computed, defineComponent, onUnmounted, reactive, ref, watch } from 'vue'
 import { apiRequest } from '../api/client.js'
 import { t } from '../i18n/index.js'
+import { authStore } from '../stores/auth-store.js'
 
 /** User & supervisor-controller hierarchy management component bound to `#tpl-users-management-box`. */
 export const usersManagementBox = defineComponent({
@@ -23,12 +24,32 @@ export const usersManagementBox = defineComponent({
   },
   emits: ['create-user', 'update-user', 'delete-user'],
   setup(props, { emit }) {
+    const isAdmin = computed(() => authStore.role === 'admin')
+    const isSupervisor = computed(() => authStore.role === 'supervisor')
+
+    const allowedCreateRoles = computed(() => {
+      if (isSupervisor.value) {
+        return [{ value: 'controller', label: t('Controller (controller)') }]
+      }
+      return [
+        { value: 'supervisor', label: t('Supervisor (supervisor)') },
+        { value: 'admin', label: t('Administrator (admin)') },
+      ]
+    })
+
     const newUser = reactive({
       username: '',
       fullName: '',
-      role: 'controller',
-      supervisorId: '',
+      role: authStore.role === 'supervisor' ? 'controller' : 'supervisor',
     })
+
+    watch(
+      () => authStore.role,
+      (role) => {
+        newUser.role = role === 'supervisor' ? 'controller' : 'supervisor'
+      },
+      { immediate: true },
+    )
 
     const adQuery = ref('')
     /** @type {{ value: any[] }} */
@@ -74,16 +95,23 @@ export const usersManagementBox = defineComponent({
       adResults.value = []
       adDropdownOpen.value = false
     }
-
-    const supervisors = computed(() => /** @type {any[]} */ (props.users).filter((u) => u.role === 'supervisor'))
-
-    const controllers = computed(() => /** @type {any[]} */ (props.users).filter((u) => u.role === 'controller'))
-
     const activeAdminsCount = computed(() => /** @type {any[]} */ (props.users).filter((u) => u.role === 'admin' && u.is_active).length)
 
     /** Returns `true` if `u` is the sole remaining active administrator and cannot be deleted/deactivated. */
     function isLastActiveAdmin(/** @type {any} */ u) {
       return Boolean(u && u.role === 'admin' && u.is_active && activeAdminsCount.value <= 1)
+    }
+
+    /** Returns `true` if the current actor is permitted to block/delete `u`. */
+    function canManageTargetUser(/** @type {any} */ u) {
+      if (!u) return false
+      if (isLastActiveAdmin(u)) return false
+      if (Number(u.id) === Number(authStore.user?.id)) return false
+      if (isAdmin.value) return true
+      if (isSupervisor.value) {
+        return u.role === 'controller' && Number(u.supervisor_id) === Number(authStore.user?.id)
+      }
+      return false
     }
 
     const subordinatesMap = computed(() => {
@@ -103,37 +131,14 @@ export const usersManagementBox = defineComponent({
       return subordinatesMap.value.get(Number(supervisorId)) || []
     }
 
-    function getAvailableControllersForSupervisor(/** @type {number|string} */ supervisorId) {
-      const supId = Number(supervisorId)
-      return controllers.value.filter((c) => Number(c.supervisor_id) !== supId)
-    }
-
-    function assignControllerToSupervisor(/** @type {number|string} */ supervisorId, /** @type {number|string} */ controllerIdRaw) {
-      if (!controllerIdRaw) return
-      emit('update-user', {
-        id: Number(controllerIdRaw),
-        supervisorId: Number(supervisorId),
-      })
-    }
-
-    function unassignController(/** @type {number|string} */ controllerId) {
-      emit('update-user', {
-        id: Number(controllerId),
-        supervisorId: null,
-      })
-    }
-
     function createUser() {
       if (!newUser.username) return
-      const supId = newUser.role === 'controller' && newUser.supervisorId ? Number(newUser.supervisorId) : null
       emit('create-user', {
         username: newUser.username,
         fullName: newUser.fullName,
         role: newUser.role,
-        supervisorId: supId,
       })
       clearAdSelection()
-      newUser.supervisorId = ''
     }
 
     onUnmounted(() => {
@@ -141,7 +146,7 @@ export const usersManagementBox = defineComponent({
     })
 
     function confirmDelete(/** @type {any} */ u) {
-      if (isLastActiveAdmin(u)) return
+      if (!canManageTargetUser(u)) return
       const label = u.full_name ? `${u.full_name} (${u.username})` : u.username
       if (window.confirm(`${t('Delete user')} ${label}?`)) {
         emit('delete-user', { id: u.id, username: u.username })
@@ -149,6 +154,9 @@ export const usersManagementBox = defineComponent({
     }
 
     return {
+      isAdmin,
+      isSupervisor,
+      allowedCreateRoles,
       newUser,
       confirmDelete,
       adQuery,
@@ -157,12 +165,9 @@ export const usersManagementBox = defineComponent({
       adDropdownOpen,
       selectAdUser,
       clearAdSelection,
-      supervisors,
       isLastActiveAdmin,
+      canManageTargetUser,
       getSubordinates,
-      getAvailableControllersForSupervisor,
-      assignControllerToSupervisor,
-      unassignController,
       createUser,
     }
   },

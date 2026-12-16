@@ -4,7 +4,8 @@
 
 /**
  * @fileoverview Express router for employee directory browsing, CUCM recording profile discovery,
- * auto-enrollment settings, manual recording/enrollment lifecycle controls, and voiceprint duplicate merging.
+ * endpoint-to-controller assignment, auto-enrollment settings, manual recording/enrollment controls,
+ * and voiceprint duplicate merging.
  */
 
 import { Router } from 'express'
@@ -12,31 +13,37 @@ import { getRollingEnrollmentSettings, saveRollingEnrollmentSettings, setEmploye
 import { requireAuth, requireRole } from '../auth/authMiddleware.js'
 import { findVoiceprintDuplicates, mergeEmployeeProfiles } from '../biometrics/voiceprintMergeService.js'
 import { getCucmRecordingProfiles, listEmployees } from './employeesDirectoryService.js'
+import { assignEndpointsToController, listAssignableControllers } from './endpointAssignmentService.js'
 
 /** Express router for `/api/employees*` and `/api/cucm/recording-profiles`. */
 export const employeesRouter = Router()
 
 const ALLOWED_ENROLLMENT_STATUSES = new Set(['pending', 'enrolling', 'enrolled', 'permanent'])
 const ALLOWED_REC_FILTERS = new Set(['on', 'off'])
+const ALLOWED_ASSIGNMENT_FILTERS = new Set(['unassigned_recorded', 'assigned'])
 const ALLOWED_SORT_FIELDS = new Set(['fullName', 'department', 'enrollmentStatus', 'cleanSpeechSec', 'enrolledCallsCnt', 'qualityScore', 'recordingStatus', 'recordingProfile'])
 const ALLOWED_SORT_DIRS = new Set(['asc', 'desc'])
 
 /**
  * `GET /api/employees`
- * Returns a paginated, sorted employee list with endpoints, voiceprint quality, and active departments,
- * filtered by query params and scoped to `req.user` ACL.
+ * Returns a paginated, sorted employee list with endpoints, assignment metadata, voiceprint quality,
+ * and active departments, filtered by query params and scoped to `req.user` ACL.
  */
 employeesRouter.get('/api/employees', requireAuth, async (req, res, next) => {
   try {
     const search = typeof req.query?.q === 'string' ? req.query.q.trim() : ''
     const statusFilter = typeof req.query?.status === 'string' ? req.query.status.trim() : ''
     const recFilter = typeof req.query?.recFilter === 'string' ? req.query.recFilter.trim() : ''
+    const assignmentFilter = typeof req.query?.assignmentFilter === 'string' ? req.query.assignmentFilter.trim() : ''
     const includeInactive = req.query?.includeInactive === 'true'
     const sortBy = typeof req.query?.sortBy === 'string' ? req.query.sortBy.trim() : 'fullName'
     const sortDir = typeof req.query?.sortDir === 'string' ? req.query.sortDir.trim().toLowerCase() : 'asc'
 
     if (recFilter && !ALLOWED_REC_FILTERS.has(recFilter)) {
       return res.status(400).json({ error: 'Invalid recFilter parameter.' })
+    }
+    if (assignmentFilter && !ALLOWED_ASSIGNMENT_FILTERS.has(assignmentFilter)) {
+      return res.status(400).json({ error: 'Invalid assignmentFilter parameter.' })
     }
     if (statusFilter && !ALLOWED_ENROLLMENT_STATUSES.has(statusFilter)) {
       return res.status(400).json({ error: 'Invalid status parameter.' })
@@ -59,6 +66,7 @@ employeesRouter.get('/api/employees', requireAuth, async (req, res, next) => {
       search,
       statusFilter,
       recFilter,
+      assignmentFilter,
       includeInactive,
       sortBy,
       sortDir,
@@ -67,6 +75,45 @@ employeesRouter.get('/api/employees', requireAuth, async (req, res, next) => {
     })
 
     return res.json(data)
+  } catch (err) {
+    return next(err)
+  }
+})
+
+/**
+ * `GET /api/employees/controllers`
+ * Lists active controllers assignable by the authenticated supervisor or administrator.
+ */
+employeesRouter.get('/api/employees/controllers', requireAuth, requireRole('admin', 'supervisor'), async (req, res, next) => {
+  try {
+    const controllers = await listAssignableControllers(req.user)
+    return res.json({ controllers })
+  } catch (err) {
+    return next(err)
+  }
+})
+
+/**
+ * `POST /api/employees/endpoints/assign`
+ * Assigns or unassigns (`controllerId: null`) CUCM recording endpoints to a controller.
+ */
+employeesRouter.post('/api/employees/endpoints/assign', requireAuth, requireRole('admin', 'supervisor'), async (req, res, next) => {
+  try {
+    const { endpointIds, controllerId = null } = req.body || {}
+    if (!Array.isArray(endpointIds) || endpointIds.length === 0) {
+      return res.status(400).json({ error: 'Specify at least one device ID in endpointIds.' })
+    }
+
+    const normalizedControllerId = controllerId === null || controllerId === '' ? null : Number(controllerId)
+    const result = await assignEndpointsToController({
+      endpointIds,
+      controllerId: normalizedControllerId,
+      actor: req.user,
+      ipAddress: req.ip,
+      userAgent: req.headers['user-agent'] || null,
+    })
+
+    return res.json({ ok: true, ...result })
   } catch (err) {
     return next(err)
   }
@@ -160,10 +207,6 @@ employeesRouter.post('/api/employees/:id/recording', requireAuth, requireRole('a
  */
 employeesRouter.post('/api/employees/:id/enroll/start', requireAuth, requireRole('admin'), async (req, res, next) => {
   try {
-    if (!req.user || req.user.role !== 'admin') {
-      return res.status(403).json({ error: 'Enrollment start is allowed only for administrators.' })
-    }
-
     const employeeId = Number(req.params.id)
     if (!Number.isInteger(employeeId) || employeeId <= 0) {
       return res.status(400).json({ error: 'Invalid employee ID.' })
@@ -198,10 +241,6 @@ employeesRouter.post('/api/employees/:id/enroll/start', requireAuth, requireRole
  */
 employeesRouter.post('/api/employees/:id/enroll/stop', requireAuth, requireRole('admin'), async (req, res, next) => {
   try {
-    if (!req.user || req.user.role !== 'admin') {
-      return res.status(403).json({ error: 'Enrollment stop is allowed only for administrators.' })
-    }
-
     const employeeId = Number(req.params.id)
     if (!Number.isInteger(employeeId) || employeeId <= 0) {
       return res.status(400).json({ error: 'Invalid employee ID.' })

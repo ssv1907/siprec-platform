@@ -18,7 +18,7 @@ import { closePool } from '../../core/db.js'
 import { createLogger } from '../../core/logger.js'
 import { handleCubeDualStreamInvite, isDualStreamAudioSdp } from './cubeDualStreamHandler.js'
 import { getHeaderCaseInsensitive, parseSiprecInvite, splitSiprecBody } from './siprecParser.js'
-import { deriveLegLabel, deriveSessionKey, drainAllActiveCallsOnShutdown, ensureActiveCallPersisted, getActiveCallsCount, getOrCreateCallContext, registerLegTrack, removeCallContextIfEmpty, resolveExistingCallForInvite, scheduleCallFinalize } from './siprecSessionRegistry.js'
+import { deriveLegLabel, deriveSessionKey, drainAllActiveCallsOnShutdown, ensureActiveCallPersisted, getActiveCallsCount, getOrCreateCallContext, registerLegTrack, removeCallContextIfEmpty, resolveExistingCallForInvite, scheduleCallFinalize, startDialogKeepAlive } from './siprecSessionRegistry.js'
 
 const log = createLogger('SIPREC-INGEST')
 const srf = new Srf()
@@ -112,8 +112,6 @@ srf.invite(async (req, res) => {
   }
 
   const { uas, uac } = dialogs
-  callCtx.activeLegs.set(legKey, { uas, uac, legLabel, legWavPath })
-  registerLegTrack(callCtx, { legKey, legLabel, legWavPath, legStartedAt, metadata, isMirrorDuplicate })
 
   let legClosed = false
   async function handleLegClose(reason, peerDialogToDestroy) {
@@ -127,22 +125,19 @@ srf.invite(async (req, res) => {
     }
     log.info(`SIPREC leg terminated (${reason}): sessionKey=${sessionKey}, type=${callCtx.callType}, leg=${legLabel}, remaining legs=${callCtx.activeLegs.size}`)
 
-    if (callCtx.activeLegs.size === 1 && callCtx.callType === '1on1' && !callCtx.finalizing && !callCtx.orphanLegTimer) {
-      callCtx.orphanLegTimer = setTimeout(() => {
-        callCtx.orphanLegTimer = null
-        if (callCtx.finalizing || callCtx.activeLegs.size !== 1) return
-        log.warn(`Orphaned 1on1 leg timeout: sessionKey=${sessionKey}, forcing teardown`)
-        for (const leg of Array.from(callCtx.activeLegs.values())) {
-          if (leg.uac?.connected) leg.uac.destroy().catch(() => {})
-          if (leg.uas?.connected) leg.uas.destroy().catch(() => {})
-        }
-      }, 25_000)
-      callCtx.orphanLegTimer.unref?.()
-    }
-
     if (callCtx.activeLegs.size > 0 || callCtx.finalizing) return
     scheduleCallFinalize(sessionKey, callCtx)
   }
+
+  callCtx.activeLegs.set(legKey, {
+    uas,
+    uac,
+    legLabel,
+    legWavPath,
+    keepAliveFailures: 0,
+    onStaleClose: (reason) => handleLegClose(reason, null),
+  })
+  registerLegTrack(callCtx, { legKey, legLabel, legWavPath, legStartedAt, metadata, isMirrorDuplicate })
 
   // Attach destroy listeners synchronously before any async DB calls to catch instant forked BYEs
   uas.on('destroy', () => handleLegClose('BYE from CUCM/CMS', uac))
@@ -168,6 +163,8 @@ srf.invite(async (req, res) => {
     await handleLegClose(!uas.connected ? 'Early BYE from CUCM/CMS' : 'Early BYE from FreeSWITCH', !uas.connected ? uac : uas)
     return
   }
+
+  startDialogKeepAlive(sessionKey, callCtx)
 
   await ensureActiveCallPersisted(callCtx)
   if (legClosed) return

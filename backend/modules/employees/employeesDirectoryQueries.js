@@ -4,8 +4,8 @@
 
 /**
  * @fileoverview Parameterized PostgreSQL queries for the employee directory:
- * paginated listing with aggregated endpoint JSON, voiceprint quality metadata,
- * row-level `controller` ACL filtering, recording profile usage counts, and active departments.
+ * paginated listing with aggregated endpoint JSON (including controller assignment metadata),
+ * voiceprint quality metadata, row-level ACL filtering, recording profile counts, and departments.
  */
 
 import { query } from '../../core/db.js'
@@ -31,7 +31,7 @@ function resolveEmployeeOrderBy(sortBy = 'fullName', sortDir = 'asc') {
 }
 
 /** Builds a parameterized `WHERE` clause and bind array from employee directory filter criteria. */
-function buildEmployeesWhereClause({ user = null, search = '', statusFilter = '', recFilter = '', includeInactive = false } = {}) {
+function buildEmployeesWhereClause({ user = null, search = '', statusFilter = '', recFilter = '', assignmentFilter = '', includeInactive = false } = {}) {
   /** @type {string[]} */
   const conditions = []
   /** @type {any[]} */
@@ -57,6 +57,30 @@ function buildEmployeesWhereClause({ user = null, search = '', statusFilter = ''
     conditions.push(`NOT EXISTS (SELECT 1 FROM employee_endpoints ep_rec WHERE ep_rec.employee_id = e.id AND ep_rec.is_active = TRUE AND ep_rec.rec_flag IN (1, 2))`)
   }
 
+  if (assignmentFilter === 'unassigned_recorded') {
+    conditions.push(`
+      EXISTS (
+        SELECT 1
+        FROM employee_endpoints ep_un
+        LEFT JOIN controller_targets ct_un ON ct_un.endpoint_id = ep_un.id
+        WHERE ep_un.employee_id = e.id
+          AND ep_un.is_active = TRUE
+          AND ep_un.rec_flag IN (1, 2)
+          AND ct_un.id IS NULL
+      )
+    `)
+  } else if (assignmentFilter === 'assigned') {
+    conditions.push(`
+      EXISTS (
+        SELECT 1
+        FROM employee_endpoints ep_as
+        JOIN controller_targets ct_as ON ct_as.endpoint_id = ep_as.id
+        WHERE ep_as.employee_id = e.id
+          AND ep_as.is_active = TRUE
+      )
+    `)
+  }
+
   if (search) {
     params.push(`%${search}%`)
     const idx = params.length
@@ -68,8 +92,18 @@ function buildEmployeesWhereClause({ user = null, search = '', statusFilter = ''
         OR EXISTS (
           SELECT 1
           FROM employee_endpoints ep2
+          LEFT JOIN controller_targets ct2 ON ct2.endpoint_id = ep2.id
+          LEFT JOIN users ctrl2 ON ctrl2.id = ct2.user_id
+          LEFT JOIN users asg2 ON asg2.id = ct2.assigned_by
           WHERE ep2.employee_id = e.id
-            AND (ep2.dn ILIKE $${idx} OR ep2.device_name ILIKE $${idx} OR COALESCE(ep2.rec_profile_name, '') ILIKE $${idx})
+            AND (
+              ep2.dn ILIKE $${idx}
+              OR ep2.device_name ILIKE $${idx}
+              OR COALESCE(ep2.rec_profile_name, '') ILIKE $${idx}
+              OR COALESCE(ctrl2.full_name, '') ILIKE $${idx}
+              OR COALESCE(ctrl2.username, '') ILIKE $${idx}
+              OR COALESCE(asg2.full_name, '') ILIKE $${idx}
+            )
         )
       )
     `)
@@ -82,7 +116,7 @@ function buildEmployeesWhereClause({ user = null, search = '', statusFilter = ''
 /**
  * Counts total employees matching `filters` (including row-level ACL restrictions).
  *
- * @param {Object} [filters={}] - Filter options (`user`, `search`, `statusFilter`, `recFilter`, `includeInactive`).
+ * @param {Object} [filters={}]
  * @returns {Promise<number>}
  */
 export async function countFilteredEmployees(filters = {}) {
@@ -93,18 +127,9 @@ export async function countFilteredEmployees(filters = {}) {
 
 /**
  * Fetches a paginated, sorted list of employees joined with voiceprint quality metadata
- * and an aggregated JSON array of active `employee_endpoints`.
+ * and an aggregated JSON array of active `employee_endpoints` with controller assignment details.
  *
  * @param {Object} [filters={}]
- * @param {{ id: string|number, role: string }|null} [filters.user=null] - Authenticated user for ACL filtering.
- * @param {string} [filters.search=''] - Substring search across name, CUCM ID, department, DN, device, or profile.
- * @param {string} [filters.statusFilter=''] - Filter by `enrollment_status`.
- * @param {'on'|'off'|''} [filters.recFilter=''] - Filter by whether any active line has recording enabled (`rec_flag IN (1, 2)`).
- * @param {boolean} [filters.includeInactive=false] - Whether to include deactivated employees.
- * @param {string} [filters.sortBy='fullName'] - Whitelisted sort key.
- * @param {'asc'|'desc'} [filters.sortDir='asc'] - Sort direction.
- * @param {number} [filters.limit=30] - Page size.
- * @param {number} [filters.offset=0] - Pagination offset.
  * @returns {Promise<Object[]>}
  */
 export async function selectEmployeesWithEndpoints(filters = {}) {
@@ -149,7 +174,17 @@ export async function selectEmployeesWithEndpoints(filters = {}) {
             'originalRecFlag', ep.original_rec_flag,
             'isRecOverridden', ep.is_rec_overridden,
             'lastSyncError', ep.last_sync_error,
-            'isActive', ep.is_active
+            'isActive', ep.is_active,
+            'assignment', CASE WHEN ct.id IS NOT NULL THEN json_build_object(
+              'controllerId', ct.user_id,
+              'controllerName', ctrl.full_name,
+              'controllerUsername', ctrl.username,
+              'controllerSupervisorId', ctrl.supervisor_id,
+              'assignedById', ct.assigned_by,
+              'assignedByName', asg.full_name,
+              'assignedByRole', asg.role,
+              'assignedAt', ct.assigned_at
+            ) ELSE NULL END
           )
           ORDER BY ep.device_name ASC, ep.line_index ASC
         ) FILTER (WHERE ep.id IS NOT NULL),
@@ -158,6 +193,9 @@ export async function selectEmployeesWithEndpoints(filters = {}) {
     FROM employees e
     LEFT JOIN voiceprints vp ON vp.employee_id = e.id
     LEFT JOIN employee_endpoints ep ON ep.employee_id = e.id AND ep.is_active = TRUE
+    LEFT JOIN controller_targets ct ON ct.endpoint_id = ep.id
+    LEFT JOIN users ctrl ON ctrl.id = ct.user_id
+    LEFT JOIN users asg ON asg.id = ct.assigned_by
     ${whereClause}
     GROUP BY e.id, vp.quality_score, vp.is_draft, vp.thresholds_version
     ${orderByClause}

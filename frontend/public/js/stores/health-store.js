@@ -4,7 +4,20 @@
 
 import { reactive } from 'vue'
 import { apiRequest } from '../api/client.js'
+import { t } from '../i18n/index.js'
 import { authStore } from './auth-store.js'
+
+const BASE_DOCUMENT_TITLE = typeof document !== 'undefined' && document.title ? document.title : 'SIPREC AI'
+
+/**
+ * Formats a non-negative integer into a fixed 2-digit string (`00`..`99`).
+ * @param {number} value
+ * @returns {string}
+ */
+function formatTwoDigits(value) {
+  const clamped = Math.min(99, Math.max(0, Math.floor(Number(value) || 0)))
+  return String(clamped).padStart(2, '0')
+}
 
 export const healthStore = reactive({
   services: {
@@ -24,6 +37,21 @@ export const healthStore = reactive({
   timerId: null,
   eventSource: null,
   sseDebounceId: null,
+  visibilityHandler: null,
+
+  updateDocumentTitle() {
+    if (typeof document === 'undefined') return
+    if (!document.hidden) {
+      if (document.title !== BASE_DOCUMENT_TITLE) {
+        document.title = BASE_DOCUMENT_TITLE
+      }
+      return
+    }
+
+    const activeStr = formatTwoDigits(this.activeCalls)
+    const queueStr = formatTwoDigits(this.queuePending)
+    document.title = `${t('Active')}: 🔴 ${activeStr}  ⏳ ${queueStr} — ${BASE_DOCUMENT_TITLE}`
+  },
 
   async refresh() {
     try {
@@ -36,6 +64,7 @@ export const healthStore = reactive({
       }
       this.queuePending = Number(data?.queuePending || 0)
       this.activeCalls = Number(data?.activeCalls || 0)
+      this.updateDocumentTitle()
     } catch {
       this.services.db = 'down'
       this.services.siprec = 'down'
@@ -78,6 +107,10 @@ export const healthStore = reactive({
 
   startPolling(intervalMs = 15000) {
     this.stopPolling()
+    if (typeof document !== 'undefined') {
+      this.visibilityHandler = () => this.updateDocumentTitle()
+      document.addEventListener('visibilitychange', this.visibilityHandler)
+    }
     this.refresh()
     this.startStream()
     this.timerId = window.setInterval(() => this.refresh(), intervalMs)
@@ -85,6 +118,13 @@ export const healthStore = reactive({
 
   stopPolling() {
     this.stopStream()
+    if (typeof document !== 'undefined' && this.visibilityHandler) {
+      document.removeEventListener('visibilitychange', this.visibilityHandler)
+      this.visibilityHandler = null
+    }
+    if (typeof document !== 'undefined') {
+      document.title = BASE_DOCUMENT_TITLE
+    }
     if (this.timerId !== null) {
       window.clearInterval(this.timerId)
       this.timerId = null

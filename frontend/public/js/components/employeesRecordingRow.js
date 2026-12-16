@@ -4,12 +4,15 @@
 
 /**
  * @fileoverview Vue 3 table row component (`EmployeesRecordingRow`, `#tpl-employees-recording-row`)
- * for employee CUCM line recording status. Tracks multi-endpoint selection state, aggregates
- * recording flags (`on`, `partial`, `selective`, `off`, `none`), detects mixed recording profiles
- * or media sources across an employee's lines, and highlights inconsistent rows.
+ * for employee CUCM line recording status and controller assignments. Tracks multi-endpoint
+ * selection state, aggregates recording flags (`on`, `partial`, `selective`, `off`, `none`),
+ * detects mixed recording profiles or media sources across an employee's lines, highlights
+ * inconsistent rows, and renders per-endpoint `Supervisor — Controller / Date` assignment controls.
  */
 
 import { computed, defineComponent, onMounted, onUnmounted, ref } from 'vue'
+import { t } from '../i18n/index.js'
+import { authStore } from '../stores/auth-store.js'
 
 /** Employee recording table row component bound to `#tpl-employees-recording-row`. */
 export const employeesRecordingRow = defineComponent({
@@ -18,9 +21,10 @@ export const employeesRecordingRow = defineComponent({
   props: {
     emp: { type: Object, required: true },
     selectedEndpointIds: { type: Array, required: true },
-    isAdmin: { type: Boolean, default: false },
+    canSelect: { type: Boolean, default: false },
+    assignProcessing: { type: Boolean, default: false },
   },
-  emits: ['toggle-select-employee', 'toggle-select-endpoint'],
+  emits: ['toggle-select-employee', 'toggle-select-endpoint', 'unassign-endpoint'],
   setup(props) {
     const isDark = ref(document.documentElement.classList.contains('dark'))
     /** @type {MutationObserver|null} */
@@ -102,6 +106,32 @@ export const employeesRecordingRow = defineComponent({
       return isDark.value ? { backgroundColor: 'rgba(244, 63, 94, 0.35)' } : { backgroundColor: 'rgba(254, 243, 199, 0.9)' }
     })
 
+    /** Returns `true` if the current user is permitted to unassign `ep` from its controller. */
+    function canUnassignEndpoint(/** @type {any} */ ep) {
+      if (!ep?.assignment) return false
+      if (authStore.role === 'admin') return true
+      if (authStore.role === 'supervisor') {
+        return Number(ep.assignment.controllerSupervisorId) === Number(authStore.user?.id)
+      }
+      return false
+    }
+
+    /** Formats an ISO timestamp string into compact local `DD.MM.YYYY HH:MM`. */
+    function formatAssignmentDate(/** @type {string|null|undefined} */ raw) {
+      if (!raw) return ''
+      const d = new Date(raw)
+      if (Number.isNaN(d.getTime())) return ''
+      const pad = (/** @type {number} */ n) => String(n).padStart(2, '0')
+      return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+    }
+
+    /** Translates the assigner's RBAC role (`'admin'`, `'supervisor'`) into a short UI label. */
+    function formatAssignerRole(/** @type {string|null|undefined} */ role) {
+      if (role === 'admin') return t('Admin')
+      if (role === 'supervisor') return t('Supervisor')
+      return ''
+    }
+
     return {
       endpoints,
       isAllChecked,
@@ -112,6 +142,9 @@ export const employeesRecordingRow = defineComponent({
       recordingSummary,
       isRowHighlighted,
       rowHighlightStyle,
+      canUnassignEndpoint,
+      formatAssignmentDate,
+      formatAssignerRole,
     }
   },
 })

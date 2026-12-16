@@ -3,7 +3,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * @fileoverview Finalization grace timers and shutdown draining for active SIPREC sessions.
+ * @fileoverview Finalization grace timers, periodic dialog keep-alive probes,
+ * and shutdown draining for active SIPREC sessions.
  */
 
 import { createLogger } from '../../core/logger.js'
@@ -15,6 +16,212 @@ const log = createLogger('SIPREC-REGISTRY')
 export const ONE_ON_ONE_FINALIZE_GRACE_MS = 5000
 /** Grace delay (ms) after the last Ad-Hoc conference leg hangs up before mixing tracks. */
 export const ADHOC_FINALIZE_GRACE_MS = 12000
+/** Periodic SIP `UPDATE` interval (ms) to detect lost `BYE` dialogs without breaking long holds. */
+export const DIALOG_KEEPALIVE_INTERVAL_MS = 300000
+/** Maximum consecutive `408`/`5xx`/transport failures before tearing down a dialog leg. */
+const DIALOG_KEEPALIVE_MAX_FAILURES = 2
+/** Timeout (ms) waiting for an in-dialog `UPDATE` response (covers UDP packet loss). */
+const DIALOG_KEEPALIVE_TIMEOUT_MS = 10000
+
+/**
+ * Sends a single empty in-dialog `UPDATE` (no SDP) with a hard timeout guard.
+ *
+ * @param {any} uas
+ * @returns {Promise<number>} SIP status code
+ */
+function sendInDialogUpdateProbe(uas) {
+  return new Promise((resolve, reject) => {
+    let settled = false
+    const timeoutId = setTimeout(() => {
+      if (settled) return
+      settled = true
+      reject(new Error('SIP keep-alive timeout'))
+    }, DIALOG_KEEPALIVE_TIMEOUT_MS)
+    timeoutId.unref?.()
+
+    try {
+      const reqPromise = uas.request({ method: 'UPDATE' }, (err, res) => {
+        if (settled) return
+        settled = true
+        clearTimeout(timeoutId)
+        if (err) {
+          reject(err)
+          return
+        }
+        resolve(Number(res?.status || 0))
+      })
+
+      if (reqPromise && typeof reqPromise.then === 'function') {
+        reqPromise.then(
+          (res) => {
+            if (settled) return
+            settled = true
+            clearTimeout(timeoutId)
+            resolve(Number(res?.status || 0))
+          },
+          (err) => {
+            if (settled) return
+            settled = true
+            clearTimeout(timeoutId)
+            reject(err)
+          },
+        )
+      }
+    } catch (err) {
+      if (!settled) {
+        settled = true
+        clearTimeout(timeoutId)
+        reject(err)
+      }
+    }
+  })
+}
+
+/**
+ * Tears down a stale leg (and any sibling legs sharing the same `uas`) and invokes `onStaleClose`.
+ *
+ * @param {string} sessionKey
+ * @param {any} callCtx
+ * @param {any[]} groupedLegs
+ * @param {string} reason
+ * @returns {Promise<void>}
+ */
+async function teardownStaleDialogGroup(sessionKey, callCtx, groupedLegs, reason) {
+  log.warn(`Stale SIPREC dialog detected (${reason}): sessionKey=${sessionKey}, affectedLegs=${groupedLegs.length}`)
+
+  for (const leg of groupedLegs) {
+    if (leg.uac?.connected) {
+      await leg.uac.destroy().catch(() => {})
+    }
+    if (leg.uas?.connected) {
+      await leg.uas.destroy().catch(() => {})
+    }
+  }
+
+  for (const leg of groupedLegs) {
+    if (typeof leg.onStaleClose === 'function') {
+      await Promise.resolve(leg.onStaleClose(reason)).catch((err) => {
+        log.error(`Error in onStaleClose for sessionKey=${sessionKey}, leg=${leg.legLabel || 'unknown'}:`, err)
+      })
+    }
+  }
+
+  if (callCtx.activeLegs.size === 0 && !callCtx.finalizing) {
+    stopDialogKeepAlive(callCtx)
+  }
+}
+
+/**
+ * Runs a single keep-alive sweep across every unique `uas` dialog in `callCtx.activeLegs`.
+ *
+ * @param {string} sessionKey
+ * @param {any} callCtx
+ * @returns {Promise<void>}
+ */
+async function probeSessionDialogs(sessionKey, callCtx) {
+  if (!callCtx || callCtx.finalizing || callCtx.activeLegs.size === 0) {
+    stopDialogKeepAlive(callCtx)
+    return
+  }
+
+  /** @type {Map<any, any[]>} */
+  const legsByUas = new Map()
+  for (const leg of callCtx.activeLegs.values()) {
+    if (!leg?.uas) continue
+    const group = legsByUas.get(leg.uas)
+    if (group) {
+      group.push(leg)
+    } else {
+      legsByUas.set(leg.uas, [leg])
+    }
+  }
+
+  for (const [uas, groupedLegs] of legsByUas.entries()) {
+    if (callCtx.finalizing) return
+    const activeSet = new Set(callCtx.activeLegs.values())
+    const activeGroup = groupedLegs.filter((leg) => activeSet.has(leg))
+    if (activeGroup.length === 0) continue
+
+    if (!uas.connected) {
+      await teardownStaleDialogGroup(sessionKey, callCtx, activeGroup, 'Dialog disconnected without BYE (keep-alive)')
+      continue
+    }
+
+    try {
+      const status = await sendInDialogUpdateProbe(uas)
+      if (callCtx.finalizing) return
+
+      if (status >= 200 && status < 300) {
+        for (const leg of activeGroup) {
+          leg.keepAliveFailures = 0
+        }
+        continue
+      }
+
+      if (status === 481) {
+        await teardownStaleDialogGroup(sessionKey, callCtx, activeGroup, 'SIP 481 Call/Transaction Does Not Exist on keep-alive')
+        continue
+      }
+
+      const nextFailures = Math.max(...activeGroup.map((leg) => Number(leg.keepAliveFailures || 0))) + 1
+      for (const leg of activeGroup) {
+        leg.keepAliveFailures = nextFailures
+      }
+
+      if (nextFailures >= DIALOG_KEEPALIVE_MAX_FAILURES) {
+        await teardownStaleDialogGroup(sessionKey, callCtx, activeGroup, `SIP ${status} on keep-alive (${nextFailures} consecutive failures)`)
+      } else {
+        log.warn(`SIPREC keep-alive returned status=${status} for sessionKey=${sessionKey} (failure ${nextFailures}/${DIALOG_KEEPALIVE_MAX_FAILURES})`)
+      }
+    } catch (err) {
+      if (callCtx.finalizing) return
+      if (!uas.connected) {
+        await teardownStaleDialogGroup(sessionKey, callCtx, activeGroup, 'Dialog closed during keep-alive check')
+        continue
+      }
+
+      const nextFailures = Math.max(...activeGroup.map((leg) => Number(leg.keepAliveFailures || 0))) + 1
+      for (const leg of activeGroup) {
+        leg.keepAliveFailures = nextFailures
+      }
+
+      if (nextFailures >= DIALOG_KEEPALIVE_MAX_FAILURES) {
+        await teardownStaleDialogGroup(sessionKey, callCtx, activeGroup, `Keep-alive transport/timeout error after ${nextFailures} attempts: ${err?.message || err}`)
+      } else {
+        log.warn(`SIPREC keep-alive failed for sessionKey=${sessionKey} (failure ${nextFailures}/${DIALOG_KEEPALIVE_MAX_FAILURES}): ${err?.message || err}`)
+      }
+    }
+  }
+}
+
+/**
+ * Starts a single periodic 5-minute `UPDATE` keep-alive timer on `callCtx` if not already armed.
+ *
+ * @param {string} sessionKey
+ * @param {any} callCtx
+ * @returns {void}
+ */
+export function startDialogKeepAlive(sessionKey, callCtx) {
+  if (!callCtx || callCtx.finalizing || callCtx.keepAliveTimer) return
+  callCtx.keepAliveTimer = setInterval(() => {
+    probeSessionDialogs(sessionKey, callCtx).catch((err) => {
+      log.error(`Unexpected error in dialog keep-alive for sessionKey=${sessionKey}:`, err)
+    })
+  }, DIALOG_KEEPALIVE_INTERVAL_MS)
+  callCtx.keepAliveTimer.unref?.()
+}
+
+/**
+ * Stops and clears the periodic `UPDATE` keep-alive timer on `callCtx`.
+ *
+ * @param {any} callCtx
+ * @returns {void}
+ */
+export function stopDialogKeepAlive(callCtx) {
+  if (!callCtx?.keepAliveTimer) return
+  clearInterval(callCtx.keepAliveTimer)
+  callCtx.keepAliveTimer = null
+}
 
 /**
  * Arms the post-hangup grace timer (`ONE_ON_ONE_FINALIZE_GRACE_MS` or `ADHOC_FINALIZE_GRACE_MS`)
@@ -26,10 +233,7 @@ export const ADHOC_FINALIZE_GRACE_MS = 12000
  * @returns {void}
  */
 export function scheduleCallFinalizeWithStore(sessionKey, callCtx, evictCallContext) {
-  if (callCtx.orphanLegTimer) {
-    clearTimeout(callCtx.orphanLegTimer)
-    callCtx.orphanLegTimer = null
-  }
+  stopDialogKeepAlive(callCtx)
   if (callCtx.finalizeTimer) return
   const graceMs = callCtx.callType === 'adhoc' ? ADHOC_FINALIZE_GRACE_MS : ONE_ON_ONE_FINALIZE_GRACE_MS
   callCtx.finalizeTimer = setTimeout(() => {
@@ -52,10 +256,7 @@ export function scheduleCallFinalizeWithStore(sessionKey, callCtx, evictCallCont
  */
 export async function drainAllActiveCallsWithStore(activeCallEntries, evictCallContext) {
   for (const [sessionKey, callCtx] of activeCallEntries) {
-    if (callCtx.orphanLegTimer) {
-      clearTimeout(callCtx.orphanLegTimer)
-      callCtx.orphanLegTimer = null
-    }
+    stopDialogKeepAlive(callCtx)
     if (callCtx.finalizeTimer) {
       clearTimeout(callCtx.finalizeTimer)
       callCtx.finalizeTimer = null

@@ -5,7 +5,7 @@
 /**
  * @fileoverview Row-level access control (ACL) SQL clause builders for the `controller` role.
  * Restricts `controller` users to calls and employees matching their assigned `controller_targets`
- * (by specific `employee_id` or `department`), while leaving `admin` and unrestricted roles unfiltered.
+ * (by specific `employee_id`, `department`, or CUCM `endpoint_id`), while leaving `admin` and `supervisor` unfiltered.
  */
 
 /**
@@ -31,10 +31,18 @@ export function appendCallAccessCondition(user, params, callAlias = 'c') {
       FROM call_participants cp_acl
       LEFT JOIN employees emp_acl ON emp_acl.id = cp_acl.employee_id
       JOIN controller_targets ct ON ct.user_id = $${userIdx}
+      LEFT JOIN employee_endpoints ep_acl ON ep_acl.id = ct.endpoint_id
       WHERE cp_acl.call_id = ${callAlias}.id
         AND (
           (ct.employee_id IS NOT NULL AND cp_acl.employee_id = ct.employee_id)
           OR (ct.department IS NOT NULL AND emp_acl.department = ct.department)
+          OR (
+            ct.endpoint_id IS NOT NULL
+            AND (
+              (cp_acl.device_name IS NOT NULL AND cp_acl.device_name = ep_acl.device_name)
+              OR (cp_acl.employee_id = ep_acl.employee_id AND (${callAlias}.caller_dn = ep_acl.dn OR ${callAlias}.callee_dn = ep_acl.dn))
+            )
+          )
         )
     )
   `
@@ -61,10 +69,12 @@ export function appendEmployeeAccessCondition(user, params, empAlias = 'e') {
     EXISTS (
       SELECT 1
       FROM controller_targets ct
+      LEFT JOIN employee_endpoints ep_acl ON ep_acl.id = ct.endpoint_id
       WHERE ct.user_id = $${userIdx}
         AND (
           (ct.employee_id IS NOT NULL AND ${empAlias}.id = ct.employee_id)
           OR (ct.department IS NOT NULL AND ${empAlias}.department = ct.department)
+          OR (ct.endpoint_id IS NOT NULL AND ep_acl.employee_id = ${empAlias}.id)
         )
     )
   `
