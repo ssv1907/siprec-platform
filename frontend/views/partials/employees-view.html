@@ -7,7 +7,7 @@
   Main CUCM Line Recording & Controller Assignment management page:
   1. Dismissible error and success `<alert-banner>` feedback callouts.
   2. Unified toolbar with search, recording filter, controller assignment filter,
-     admin-only CUCM recording actions, and supervisor/admin controller assignment controls.
+     CUCM recording profile/media controls (for admins and supervisors), and controller assignment controls.
   3. `<employees-recording-table>` component displaying per-employee and per-line status + assignment metadata.
 -->
 <div class="w-full max-w-[1800px] mx-auto px-4 sm:px-6 lg:px-8 py-4 space-y-3">
@@ -71,10 +71,10 @@
         </span>
       </div>
     </div>
-    <!-- Bulk Action Bar: Admin CUCM Recording Controls + Supervisor/Admin Controller Assignment -->
+    <!-- Bulk Action Bar: CUCM Recording Controls (Admin & Supervisor) + Controller Assignment -->
     <div v-if="auth.canAssignDevices" class="flex flex-wrap items-center gap-2.5 pt-2 border-t border-slate-200/70 dark:border-slate-800/80">
-      <!-- Admin-only CUCM Recording Profile & Media Source controls -->
-      <template v-if="auth.user?.role === 'admin'">
+      <!-- CUCM Recording Profile & Media Source controls (`admin` and `supervisor`) -->
+      <template v-if="auth.canViewEmployees">
         <div class="relative w-full sm:w-64 shrink-0">
           <select
             v-model="selectedProfileUuid"

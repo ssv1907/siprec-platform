@@ -121,9 +121,9 @@ employeesRouter.post('/api/employees/endpoints/assign', requireAuth, requireRole
 
 /**
  * `GET /api/cucm/recording-profiles`
- * Fetches CUCM recording profiles via AXL along with active endpoint counts (admin only).
+ * Fetches CUCM recording profiles via AXL along with active endpoint counts (admin or supervisor).
  */
-employeesRouter.get('/api/cucm/recording-profiles', requireAuth, requireRole('admin'), async (_req, res, next) => {
+employeesRouter.get('/api/cucm/recording-profiles', requireAuth, requireRole('admin', 'supervisor'), async (_req, res, next) => {
   try {
     const profiles = await getCucmRecordingProfiles()
     return res.json({ profiles })
@@ -134,9 +134,9 @@ employeesRouter.get('/api/cucm/recording-profiles', requireAuth, requireRole('ad
 
 /**
  * `GET /api/employees/auto-enrollment`
- * Returns current automated Rolling Enrollment scheduler settings (admin only).
+ * Returns current automated Rolling Enrollment scheduler settings (admin or supervisor).
  */
-employeesRouter.get('/api/employees/auto-enrollment', requireAuth, requireRole('admin'), async (_req, res, next) => {
+employeesRouter.get('/api/employees/auto-enrollment', requireAuth, requireRole('admin', 'supervisor'), async (_req, res, next) => {
   try {
     const settings = await getRollingEnrollmentSettings()
     return res.json(settings)
@@ -165,9 +165,9 @@ employeesRouter.put('/api/employees/auto-enrollment', requireAuth, requireRole('
 
 /**
  * `POST /api/employees/:id/recording`
- * Enables or disables permanent call recording on selected (or all active) CUCM endpoints for an employee (admin only).
+ * Enables or disables permanent call recording on selected (or all active) CUCM endpoints for an employee (admin or supervisor).
  */
-employeesRouter.post('/api/employees/:id/recording', requireAuth, requireRole('admin'), async (req, res, next) => {
+employeesRouter.post('/api/employees/:id/recording', requireAuth, requireRole('admin', 'supervisor'), async (req, res, next) => {
   try {
     const employeeId = Number(req.params.id)
     if (!Number.isInteger(employeeId) || employeeId <= 0) {

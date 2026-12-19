@@ -10,8 +10,8 @@
     - Lists `/employees` and `/biometrics` (`auth.canViewEmployees`), `/admin/users` (`auth.canManageUsers`),
       plus `/admin`, `/admin/audit`, and `/admin/logs` (`auth.canAccessAdmin`).
   2. Primary Desktop Navigation Pills (`hidden md:flex`):
-    - `/active`: Turns pulsing rose with live call counter when `health.activeCalls > 0`.
-    - `/archive`: Turns pulsing amber with pending AI job counter when `health.queuePending > 0`.
+    - For `admin` and `supervisor`: displays `/active` and `/archive` pills with live counters.
+    - For `controller`: hides `/active` and `/archive` pills and displays their assigned `Supervisor: Full Name` badge.
 -->
 <div class="flex items-center gap-2.5 min-w-0 shrink-0">
   <!-- Management & Administration dropdown menu (shown only when user has employee or admin permissions) -->
@@ -105,8 +105,14 @@
     </div>
   </div>
 
-  <!-- Desktop primary navigation pills (`hidden md:flex`; mobile uses `header-mobile-nav.html`) -->
-  <nav class="hidden md:flex items-center gap-1.5 shrink-0">
+  <!-- Controller assigned supervisor indicator (`auth.role === 'controller'`) -->
+  <div v-if="auth.role === 'controller'" class="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/90 dark:bg-slate-800/80 text-xs text-slate-700 dark:text-slate-200 max-w-[320px]">
+    <span class="text-slate-500 dark:text-slate-400 shrink-0">{{ $t('Supervisor:') }}</span>
+    <span class="font-semibold text-slate-900 dark:text-white truncate">{{ auth.user?.supervisorName || '—' }}</span>
+  </div>
+
+  <!-- Desktop primary navigation pills (`admin` & `supervisor`; hidden for `controller`) -->
+  <nav v-else class="hidden md:flex items-center gap-1.5 shrink-0">
     <!-- Live Active Calls (`/active`); switches to pulsing rose pill when calls are in progress -->
     <router-link
       to="/active"
@@ -134,3 +140,4 @@
     </router-link>
   </nav>
 </div>
+

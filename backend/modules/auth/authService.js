@@ -42,7 +42,7 @@ export function createServiceError(statusCode, message) {
  * @param {string} params.password - AD password.
  * @param {string|undefined} [params.ipAddress] - Client IP address for audit logging.
  * @param {string|null} [params.userAgent=null] - Client HTTP User-Agent string.
- * @returns {Promise<{ token: string, user: { id: number, username: string, email: string|null, fullName: string, role: string } }>}
+ * @returns {Promise<{ token: string, user: { id: number, username: string, email: string|null, fullName: string, role: string, supervisorName: string|null } }>}
  */
 export async function loginWithActiveDirectory({ login, password, ipAddress, userAgent = null }) {
   let adProfile = null
@@ -65,10 +65,17 @@ export async function loginWithActiveDirectory({ login, password, ipAddress, use
 
   const existingRes = await query(
     `
-    SELECT id, username, email, full_name, role, is_active
-    FROM users
-    WHERE LOWER(username) = LOWER($1)
-       OR ($2::text IS NOT NULL AND LOWER(email) = LOWER($2))
+    SELECT u.id,
+           u.username,
+           u.email,
+           u.full_name,
+           u.role,
+           u.is_active,
+           COALESCE(sup.full_name, sup.username) AS supervisor_name
+    FROM users u
+    LEFT JOIN users sup ON sup.id = u.supervisor_id
+    WHERE LOWER(u.username) = LOWER($1)
+       OR ($2::text IS NOT NULL AND LOWER(u.email) = LOWER($2))
     LIMIT 1
     `,
     [adProfile.username, adProfile.email],
@@ -94,7 +101,7 @@ export async function loginWithActiveDirectory({ login, password, ipAddress, use
       `
       INSERT INTO users (username, email, full_name, role, auth_provider, is_active)
       VALUES ($1, $2, $3, 'admin', 'ldap', TRUE)
-      RETURNING id, username, email, full_name, role, is_active
+      RETURNING id, username, email, full_name, role, is_active, NULL::text AS supervisor_name
       `,
       [adProfile.username, adProfile.email, adProfile.fullName || adProfile.username],
     )
@@ -107,11 +114,13 @@ export async function loginWithActiveDirectory({ login, password, ipAddress, use
 
     const updRes = await query(
       `
-      UPDATE users
-      SET email     = COALESCE($1, email),
-          full_name = COALESCE($2, full_name)
-      WHERE id = $3
-      RETURNING id, username, email, full_name, role, is_active
+      UPDATE users u
+      SET email     = COALESCE($1, u.email),
+          full_name = COALESCE($2, u.full_name)
+      FROM (SELECT $3::bigint AS target_id) ref
+      LEFT JOIN users sup ON sup.id = (SELECT supervisor_id FROM users WHERE id = $3)
+      WHERE u.id = ref.target_id
+      RETURNING u.id, u.username, u.email, u.full_name, u.role, u.is_active, COALESCE(sup.full_name, sup.username) AS supervisor_name
       `,
       [adProfile.email, adProfile.fullName, dbUser.id],
     )
@@ -139,6 +148,7 @@ export async function loginWithActiveDirectory({ login, password, ipAddress, use
       email: dbUser.email,
       fullName: dbUser.full_name,
       role: dbUser.role,
+      supervisorName: dbUser.supervisor_name || null,
     },
   }
 }

@@ -43,24 +43,30 @@ export const router = createRouter({
 router.beforeEach(async (/** @type {any} */ to) => {
   await authStore.init()
 
+  const defaultHome = authStore.role === 'controller' ? '/archive' : '/active'
+
   if (!to.meta.public && !authStore.isAuthenticated) {
     return '/login'
   }
 
   if (to.path === '/login' && authStore.isAuthenticated) {
-    return '/active'
+    return defaultHome
+  }
+
+  if (authStore.role === 'controller' && to.path === '/active') {
+    return '/archive'
   }
 
   if (to.meta.requireAdmin && !authStore.canAccessAdmin) {
-    return '/active'
+    return defaultHome
   }
 
   if (to.meta.requireUsers && !authStore.canManageUsers) {
-    return '/active'
+    return defaultHome
   }
 
   if (to.meta.requireEmployees && !authStore.canViewEmployees) {
-    return '/active'
+    return defaultHome
   }
 
   return true

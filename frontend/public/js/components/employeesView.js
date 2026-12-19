@@ -5,8 +5,8 @@
 /**
  * @fileoverview Vue 3 employee call-recording management view (`EmployeesView`, `#tpl-employees-view`).
  * Displays corporate employees and their CUCM SIP endpoints (`employees-recording-table`),
- * manages multi-endpoint selection, loads CUCM recording profiles for admins, dispatches
- * bulk enable/disable recording updates, and assigns/unassigns endpoints to RBAC controllers.
+ * manages multi-endpoint selection, loads CUCM recording profiles for admins and supervisors,
+ * dispatches bulk enable/disable recording updates, and assigns/unassigns endpoints to RBAC controllers.
  */
 
 import { computed, defineComponent, onMounted, onUnmounted, ref, watch } from 'vue'
@@ -132,10 +132,9 @@ export const employeesView = defineComponent({
         selectedEndpointIds.value = selectedEndpointIds.value.filter((id) => id !== endpointId)
       }
     }
-
-    /** Loads CUCM recording profiles and default media source settings for administrators. */
+    /** Loads CUCM recording profiles and default media source settings for administrators and supervisors. */
     async function loadRecordingProfiles() {
-      if (authStore.user?.role !== 'admin') return
+      if (!authStore.canViewEmployees) return
       try {
         const [profilesRes, settingsRes] = await Promise.all([apiRequest('/api/cucm/recording-profiles'), apiRequest('/api/employees/auto-enrollment').catch(() => null)])
         recordingProfiles.value = Array.isArray(profilesRes.profiles) ? profilesRes.profiles : []
@@ -391,3 +390,4 @@ export const employeesView = defineComponent({
     }
   },
 })
+

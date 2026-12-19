@@ -78,9 +78,16 @@ function createAuthMiddleware({ allowQueryToken = false } = {}) {
       // Re-fetch user on every request so role changes or account deactivation take effect immediately
       const userRes = await query(
         `
-        SELECT id, username, email, full_name, role, is_active
-        FROM users
-        WHERE id = $1
+        SELECT u.id,
+               u.username,
+               u.email,
+               u.full_name,
+               u.role,
+               u.is_active,
+               COALESCE(sup.full_name, sup.username) AS supervisor_name
+        FROM users u
+        LEFT JOIN users sup ON sup.id = u.supervisor_id
+        WHERE u.id = $1
         LIMIT 1
         `,
         [userId],
@@ -97,6 +104,7 @@ function createAuthMiddleware({ allowQueryToken = false } = {}) {
         email: dbUser.email,
         fullName: dbUser.full_name,
         role: dbUser.role,
+        supervisorName: dbUser.supervisor_name || null,
       }
 
       return next()

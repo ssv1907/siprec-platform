@@ -5,11 +5,12 @@
 <!--
   Eta sub-partial included inside `system-header.html` (mobile secondary navigation bar).
   Binds directly to `health` (`healthStore` polled every 15s) in `SystemHeader` (`SystemHeader.js`):
-  - Visible only on screens narrower than `md` (`md:hidden`) as a horizontally scrollable pill strip.
+  - Hidden for `controller` users (they use `/archive` exclusively and see their supervisor badge in the main header).
+  - Visible on screens narrower than `md` (`md:hidden`) for `admin` and `supervisor` as a horizontally scrollable pill strip.
   - Link 1 (`/active`): Highlights in pulsing rose with live call count when `health.activeCalls > 0`.
   - Link 2 (`/archive`): Highlights in pulsing amber with pending AI queue count when `health.queuePending > 0`.
 -->
-<nav class="md:hidden px-4 pb-2 flex items-center gap-1.5 overflow-x-auto border-t border-slate-200/60 dark:border-slate-800/60 pt-2">
+<nav v-if="auth.role !== 'controller'" class="md:hidden px-4 pb-2 flex items-center gap-1.5 overflow-x-auto border-t border-slate-200/60 dark:border-slate-800/60 pt-2">
   <!-- Mobile link to Live Active Calls (`/active`); turns rose with live counter when calls are active -->
   <router-link
     to="/active"
