@@ -22,6 +22,29 @@ export const DIALOG_KEEPALIVE_INTERVAL_MS = 300000
 const DIALOG_KEEPALIVE_MAX_FAILURES = 2
 /** Timeout (ms) waiting for an in-dialog `UPDATE` response (covers UDP packet loss). */
 const DIALOG_KEEPALIVE_TIMEOUT_MS = 10000
+/** Maximum time (ms) to wait for `dialog.destroy()` before continuing teardown. */
+const DIALOG_DESTROY_TIMEOUT_MS = 2000
+
+/**
+ * Attempts `dialog.destroy()` with a bounded timeout so dead TLS/TCP sockets never block cleanup.
+ *
+ * @param {any} dialog
+ * @returns {Promise<void>}
+ */
+export function destroyDialogWithTimeout(dialog) {
+  if (!dialog || typeof dialog.destroy !== 'function') return Promise.resolve()
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(), DIALOG_DESTROY_TIMEOUT_MS)
+    timer.unref?.()
+    Promise.resolve()
+      .then(() => dialog.destroy())
+      .catch(() => {})
+      .finally(() => {
+        clearTimeout(timer)
+        resolve()
+      })
+  })
+}
 
 /**
  * Sends a single empty in-dialog `UPDATE` (no SDP) with a hard timeout guard.
@@ -78,7 +101,8 @@ function sendInDialogUpdateProbe(uas) {
 }
 
 /**
- * Tears down a stale leg (and any sibling legs sharing the same `uas`) and invokes `onStaleClose`.
+ * Evicts stale legs via `onStaleClose` first so finalization is never blocked,
+ * then sends bounded `destroy()` calls to both FreeSWITCH (`uac`) and CUCM/CUBE (`uas`).
  *
  * @param {string} sessionKey
  * @param {any} callCtx
@@ -90,15 +114,6 @@ async function teardownStaleDialogGroup(sessionKey, callCtx, groupedLegs, reason
   log.warn(`Stale SIPREC dialog detected (${reason}): sessionKey=${sessionKey}, affectedLegs=${groupedLegs.length}`)
 
   for (const leg of groupedLegs) {
-    if (leg.uac?.connected) {
-      await leg.uac.destroy().catch(() => {})
-    }
-    if (leg.uas?.connected) {
-      await leg.uas.destroy().catch(() => {})
-    }
-  }
-
-  for (const leg of groupedLegs) {
     if (typeof leg.onStaleClose === 'function') {
       await Promise.resolve(leg.onStaleClose(reason)).catch((err) => {
         log.error(`Error in onStaleClose for sessionKey=${sessionKey}, leg=${leg.legLabel || 'unknown'}:`, err)
@@ -106,11 +121,19 @@ async function teardownStaleDialogGroup(sessionKey, callCtx, groupedLegs, reason
     }
   }
 
+  /** @type {Set<any>} */
+  const dialogsToDestroy = new Set()
+  for (const leg of groupedLegs) {
+    if (leg.uac) dialogsToDestroy.add(leg.uac)
+    if (leg.uas) dialogsToDestroy.add(leg.uas)
+  }
+
+  await Promise.all(Array.from(dialogsToDestroy).map((dialog) => destroyDialogWithTimeout(dialog)))
+
   if (callCtx.activeLegs.size === 0 && !callCtx.finalizing) {
     stopDialogKeepAlive(callCtx)
   }
 }
-
 /**
  * Runs a single keep-alive sweep across every unique `uas` dialog in `callCtx.activeLegs`.
  *
@@ -151,7 +174,8 @@ async function probeSessionDialogs(sessionKey, callCtx) {
       const status = await sendInDialogUpdateProbe(uas)
       if (callCtx.finalizing) return
 
-      if (status >= 200 && status < 300) {
+      // 2xx (CUBE/CUCM) and 400 (CUCM rejecting empty UPDATE on a live dialog) both prove the dialog exists remotely
+      if ((status >= 200 && status < 300) || status === 400) {
         for (const leg of activeGroup) {
           leg.keepAliveFailures = 0
         }
@@ -264,8 +288,7 @@ export async function drainAllActiveCallsWithStore(activeCallEntries, evictCallC
     callCtx.finalizing = true
 
     for (const leg of callCtx.activeLegs.values()) {
-      await leg.uac.destroy().catch(() => {})
-      await leg.uas.destroy().catch(() => {})
+      await Promise.all([destroyDialogWithTimeout(leg.uac), destroyDialogWithTimeout(leg.uas)])
     }
     callCtx.activeLegs.clear()
 

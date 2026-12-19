@@ -10,10 +10,10 @@
 
 import { createLogger } from '../../core/logger.js'
 import { createIncomingSiprecCall } from './siprecQueries.js'
-import { ADHOC_FINALIZE_GRACE_MS, ONE_ON_ONE_FINALIZE_GRACE_MS, drainAllActiveCallsWithStore, scheduleCallFinalizeWithStore, startDialogKeepAlive, stopDialogKeepAlive } from './siprecSessionLifecycle.js'
+import { ADHOC_FINALIZE_GRACE_MS, ONE_ON_ONE_FINALIZE_GRACE_MS, destroyDialogWithTimeout, drainAllActiveCallsWithStore, scheduleCallFinalizeWithStore, startDialogKeepAlive, stopDialogKeepAlive } from './siprecSessionLifecycle.js'
 
 export { deriveLegLabel, deriveSessionKey } from './siprecCorrelation.js'
-export { ADHOC_FINALIZE_GRACE_MS, ONE_ON_ONE_FINALIZE_GRACE_MS, startDialogKeepAlive, stopDialogKeepAlive }
+export { ADHOC_FINALIZE_GRACE_MS, ONE_ON_ONE_FINALIZE_GRACE_MS, destroyDialogWithTimeout, startDialogKeepAlive, stopDialogKeepAlive }
 export { registerLegTrack } from './siprecTrackRecorder.js'
 
 const log = createLogger('SIPREC-REGISTRY')
