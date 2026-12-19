@@ -4,7 +4,7 @@
 
 /**
  * @fileoverview Aggregates systemd unit health (`systemctl is-active`) and the last 24 hours of
- * `journalctl` output across all core platform services, deduplicating repeated events by fingerprint.
+ * raw chronological `journalctl` output across all core platform services without event deduplication.
  */
 
 import { execFile } from 'node:child_process'
@@ -12,11 +12,16 @@ import { promisify } from 'node:util'
 import { logAudit } from '../../core/audit.js'
 import { createLogger } from '../../core/logger.js'
 import { selectPlatformSetting, upsertPlatformSetting } from '../settings/platformSettingsQueries.js'
+import { parseJournalJsonLine } from './journalParser.js'
+import { coalesceParsedLogEntries } from './journalParser.js'
+
+export { parseJournalJsonLine }
 
 const execFileAsync = promisify(execFile)
 const log = createLogger('SYS-LOGS')
 const ACK_SETTING_KEY = 'system_logs_ack'
 const CACHE_TTL_MS = 4_000
+const LINES_PER_SERVICE = 400
 
 /** Systemd units monitored on the host alongside their UI display labels. */
 export const MONITORED_SERVICES = Object.freeze([
@@ -34,6 +39,12 @@ export const MONITORED_SERVICES = Object.freeze([
 let cachedSnapshot = null
 let cachedAtMs = 0
 
+/** Invalidates the in-memory 24-hour snapshot cache when live events arrive. */
+export function invalidateSystemLogsCache() {
+  cachedSnapshot = null
+  cachedAtMs = 0
+}
+
 async function getAcknowledgedTimestamp() {
   try {
     const raw = await selectPlatformSetting(ACK_SETTING_KEY)
@@ -45,7 +56,7 @@ async function getAcknowledgedTimestamp() {
 }
 
 /** Queries `systemctl is-active` across all `MONITORED_SERVICES` (handles non-zero exit when any unit is inactive). */
-async function fetchServicesStatuses() {
+export async function fetchServicesStatuses() {
   const units = MONITORED_SERVICES.map((s) => s.unit)
   try {
     const { stdout } = await execFileAsync('systemctl', ['is-active', ...units], { timeout: 3_000 })
@@ -62,146 +73,78 @@ async function fetchServicesStatuses() {
   }
 }
 
-function detectLogLevel(priority, rawMsg) {
-  if (priority <= 3 || /\[ERROR\]|UnhandledPromiseRejection|\bError:|ECONNREFUSED|status=203\/EXEC|\bFATAL\b|\bERR\b/i.test(rawMsg)) return 'ERROR'
-  if (priority === 4 || /\[WARN(?:ING)?\]|\bWARN(?:ING)?\b|DEPRECATED/i.test(rawMsg)) return 'WARN'
-  if (priority >= 7 || /\[DEBUG\]|\bDEBUG\b|\bTRACE\b/i.test(rawMsg)) return 'DEBUG'
-  return 'INFO'
-}
-
-/** Parses a single `--output=json` line from `journalctl` and strips redundant leading timestamps/level tags. */
-function parseJournalJsonLine(line) {
+/** Reads the most recent `journalctl` entries for a single systemd unit in ascending chronological order. */
+async function fetchUnitJournalLines(unit) {
   try {
-    const entry = JSON.parse(line)
-    const rawMsg = Array.isArray(entry.MESSAGE) ? Buffer.from(entry.MESSAGE).toString('utf8') : String(entry.MESSAGE || '')
-    const unit = String(entry._SYSTEMD_UNIT || entry.UNIT || 'system').trim()
-    const priority = Number(entry.PRIORITY ?? 6)
-    const realtimeUsec = Number(entry.__REALTIME_TIMESTAMP || 0)
-    const timestampMs = realtimeUsec > 0 ? Math.floor(realtimeUsec / 1000) : Date.now()
-    const level = detectLogLevel(priority, rawMsg)
-    const cleanMessage = rawMsg
-      .replace(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z\s+\[(?:ERROR|WARN|WARNING|INFO|DEBUG)\]\s*/i, '')
-      .replace(/^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+/i, '')
-      .trim()
-    if (!cleanMessage) return null
-    return { unit, level, timestampMs, timestampIso: new Date(timestampMs).toISOString(), message: cleanMessage }
-  } catch {
-    return null
+    const { stdout } = await execFileAsync('journalctl', ['-u', unit, '--since', '24 hours ago', '-n', String(LINES_PER_SERVICE), '--reverse', '--no-pager', '--output=json'], { maxBuffer: 6 * 1024 * 1024, timeout: 5_000 })
+    return String(stdout || '')
+      .split('\n')
+      .filter(Boolean)
+      .reverse()
+      .map((line) => ({ unit, line }))
+  } catch (err) {
+    log.warn(`Error reading journalctl for ${unit}:`, err.message)
+    return []
   }
 }
 
-/** Builds a deduplication key by masking volatile IDs, timestamps, and ephemeral port numbers. */
-function normalizeLogFingerprint(unit, level, message) {
-  const normalizedMsg = String(message || '')
-    .replace(/\bcallId=\d+/gi, 'callId=*')
-    .replace(/\bID=\d+/gi, 'ID=*')
-    .replace(/\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?Z?\b/g, '*')
-    .replace(/:\d+\b/g, ':*')
-    .slice(0, 180)
-  return `${unit}::${level}::${normalizedMsg}`
-}
-
 /**
- * Collects service statuses and grouped 24-hour journal log entries, using a 4-second in-memory cache
- * unless `forceRefresh` is requested.
- *
- * @param {Object} [options={}]
- * @param {boolean} [options.forceRefresh=false] - Bypass the 4s snapshot cache.
- * @returns {Promise<{
- *   generatedAt: string,
- *   acknowledgedAt: string|null,
- *   summary: { unacknowledgedEvents: number, activeGroups: number, totalGroups24h: number, downServicesCount: number },
- *   services: Array<{ unit: string, label: string, state: string }>,
- *   items: Array<{
- *     id: string,
- *     unit: string,
- *     level: string,
- *     serviceLabel: string,
- *     serviceState: string,
- *     message: string,
- *     count: number,
- *     firstSeenMs: number,
- *     lastSeenMs: number,
- *     firstSeenIso: string,
- *     lastSeenIso: string,
- *     isAcknowledged: boolean,
- *     isServiceDown: boolean,
- *     resolved: boolean
- *   }>
- * }>}
+ * Collects service statuses and raw 24-hour journal log entries per unit, using a 4-second
+ * in-memory cache unless `forceRefresh` is requested.
  */
 export async function collectSystemErrorLogs(options = {}) {
   const forceRefresh = Boolean(options.forceRefresh)
   const now = Date.now()
   if (!forceRefresh && cachedSnapshot && CACHE_TTL_MS > now - cachedAtMs) return cachedSnapshot
 
-  const [services, ackTs] = await Promise.all([fetchServicesStatuses(), getAcknowledgedTimestamp()])
+  const [services, ackTs, perUnitBatches] = await Promise.all([fetchServicesStatuses(), getAcknowledgedTimestamp(), Promise.all(MONITORED_SERVICES.map((s) => fetchUnitJournalLines(s.unit)))])
   const serviceMap = new Map(services.map((s) => [s.unit, s]))
-  const unitArgs = MONITORED_SERVICES.flatMap((s) => ['-u', s.unit])
-  /** @type {string[]} */
-  let rawLines = new Array()
+  const rawRecords = perUnitBatches.flat()
 
-  try {
-    const { stdout } = await execFileAsync('journalctl', [...unitArgs, '--since', '24 hours ago', '-n', '1200', '--no-pager', '--output=json'], { maxBuffer: 12 * 1024 * 1024, timeout: 5_000 })
-    rawLines = String(stdout || '')
-      .split('\n')
-      .filter(Boolean)
-  } catch (err) {
-    log.warn('Error reading journalctl:', err.message)
-  }
+  const rawParsed = rawRecords.map(({ unit: fallbackUnit, line }) => parseJournalJsonLine(line, fallbackUnit)).filter(Boolean)
+  const coalescedEntries = coalesceParsedLogEntries(/** @type {any[]} */ (rawParsed))
 
-  const grouped = new Map()
-  for (const line of rawLines) {
-    const parsed = parseJournalJsonLine(line)
-    if (!parsed) continue
-    const fp = normalizeLogFingerprint(parsed.unit, parsed.level, parsed.message)
-    const existing = grouped.get(fp)
-    if (!existing) {
-      const srv = serviceMap.get(parsed.unit)
-      grouped.set(fp, {
-        id: fp,
-        unit: parsed.unit,
-        level: parsed.level,
-        serviceLabel: srv?.label || parsed.unit.replace('.service', ''),
-        serviceState: srv?.state || 'unknown',
-        message: parsed.message,
-        count: 1,
-        firstSeenMs: parsed.timestampMs,
-        lastSeenMs: parsed.timestampMs,
-        firstSeenIso: parsed.timestampIso,
-        lastSeenIso: parsed.timestampIso,
-      })
-    } else {
-      existing.count += 1
-      if (parsed.timestampMs < existing.firstSeenMs) {
-        existing.firstSeenMs = parsed.timestampMs
-        existing.firstSeenIso = parsed.timestampIso
-      }
-      if (parsed.timestampMs >= existing.lastSeenMs) {
-        existing.lastSeenMs = parsed.timestampMs
-        existing.lastSeenIso = parsed.timestampIso
-        existing.message = parsed.message
-      }
-    }
-  }
+  /** @type {any[]} */
+  const parsedItems = []
+  let seq = 0
 
-  const items = Array.from(grouped.values())
-    .map((item) => {
-      const isError = item.level === 'ERROR'
-      const isAcknowledged = isError && ackTs > 0 && item.lastSeenMs <= ackTs
-      const isServiceDown = item.serviceState !== 'active'
-      const isRecent = now - item.lastSeenMs <= 5 * 60 * 1000
-      return { ...item, isAcknowledged, isServiceDown, resolved: !isError || isAcknowledged || (!isServiceDown && !isRecent) }
+  for (const parsed of coalescedEntries) {
+    seq += 1
+    const srv = serviceMap.get(parsed.unit)
+    const isError = parsed.level === 'ERROR'
+    const isAcknowledged = isError && ackTs > 0 && parsed.timestampMs <= ackTs
+    const isServiceDown = (srv?.state || 'unknown') !== 'active'
+    const isRecent = now - parsed.timestampMs <= 5 * 60 * 1000
+
+    parsedItems.push({
+      id: `log-${parsed.unit}-${parsed.timestampUsec}-${seq}`,
+      unit: parsed.unit,
+      level: parsed.level,
+      serviceLabel: srv?.label || parsed.unit.replace('.service', ''),
+      serviceState: srv?.state || 'unknown',
+      message: parsed.message,
+      count: 1,
+      firstSeenUsec: parsed.timestampUsec,
+      lastSeenUsec: parsed.timestampUsec,
+      firstSeenMs: parsed.timestampMs,
+      lastSeenMs: parsed.timestampMs,
+      firstSeenIso: parsed.timestampIso,
+      lastSeenIso: parsed.timestampIso,
+      isAcknowledged,
+      isServiceDown,
+      resolved: !isError || isAcknowledged || (!isServiceDown && !isRecent),
     })
-    .sort((a, b) => b.lastSeenMs - a.lastSeenMs)
+  }
 
-  const errorItems = items.filter((item) => item.level === 'ERROR')
+  const items = parsedItems.sort((a, b) => b.lastSeenUsec - a.lastSeenUsec || b.lastSeenMs - a.lastSeenMs)
+  const unackErrors = items.filter((item) => item.level === 'ERROR' && !item.isAcknowledged)
+
   cachedSnapshot = {
     generatedAt: new Date(now).toISOString(),
     acknowledgedAt: ackTs > 0 ? new Date(ackTs).toISOString() : null,
     summary: {
-      unacknowledgedEvents: errorItems.reduce((acc, item) => acc + (item.isAcknowledged ? 0 : item.count), 0),
-      activeGroups: errorItems.filter((item) => !item.isAcknowledged).length,
+      unacknowledgedEvents: unackErrors.length,
+      activeGroups: unackErrors.length,
       totalGroups24h: items.length,
       downServicesCount: services.filter((s) => s.state !== 'active').length,
     },
@@ -215,15 +158,11 @@ export async function collectSystemErrorLogs(options = {}) {
 /**
  * Persists the current UTC timestamp as the error acknowledgment watermark, logs an audit event,
  * invalidates the cache, and returns a refreshed system log snapshot.
- *
- * @param {{ id?: string|number|null, username?: string|null }|null} [actorUser=null] - Authenticated admin user.
- * @returns {Promise<ReturnType<typeof collectSystemErrorLogs>>}
  */
 export async function acknowledgeAllSystemErrors(actorUser = null) {
   const nowIso = new Date().toISOString()
   await upsertPlatformSetting(ACK_SETTING_KEY, { acknowledgedAt: nowIso }, actorUser?.id ?? null)
   await logAudit({ userId: actorUser?.id || null, username: actorUser?.username || 'system', action: 'system_logs.acknowledged', targetType: 'platform_settings', targetId: ACK_SETTING_KEY, details: { acknowledgedAt: nowIso } })
-  cachedSnapshot = null
-  cachedAtMs = 0
+  invalidateSystemLogsCache()
   return collectSystemErrorLogs({ forceRefresh: true })
 }

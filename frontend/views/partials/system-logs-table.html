@@ -3,18 +3,11 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 <!--
-  Eta sub-partial included inside `system-logs-view.html` (grouped journald log entries table).
+  Eta sub-partial included inside `system-logs-view.html` (chronological journald log entries table).
   Binds directly to `SystemLogsView` (`systemLogsView.js`):
-  - Filter toolbar:
-      1. Severity segmented buttons (`levelFilter`: `'ALL'`, `'WARN_ERROR'`, `'ERROR'`, `'WARN'`, `'INFO'`)
-         displaying dynamic event counts (`levelCounts`).
-      2. Systemd unit selector (`selectedUnit`, populated from `services`).
-      3. Text search input (`searchQuery`) and `showResolved` checkbox.
-      4. Filtered row counter (`filteredItems.length`).
-  - Empty state panel when `filteredItems.length === 0`.
-  - 6-column log table (`Level`, `Status`, `Service`, `Last event`, `Repeats`, `Message`) dimming
-    acknowledged entries (`item.isAcknowledged`) and distinguishing active service outages (`item.isServiceDown`),
-    recent failures (`< 5m`), and auto-recovered events.
+  - Filter toolbar: severity tabs, service dropdown, text search, `showResolved` checkbox, and match counter.
+  - 5-column chronological log table (`Level`, `Status`, `Service`, `Time`, `Message`) preserving multi-line SIP packets.
+  - Windowed `<table-pagination>` teleported into `#footer-pagination`.
 -->
 <section class="rounded-2xl bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden">
   <!-- Top filter toolbar: severity tabs, service dropdown, text search, resolved toggle, and visible count -->
@@ -42,23 +35,24 @@
       <!-- Free-text log message / service name search (`searchQuery` ref) -->
       <input type="text" v-model.trim="searchQuery" placeholder="Search log text..." class="h-8 w-56 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:border-blue-500 focus:outline-none" />
 
-      <!-- Checkbox controlling visibility of acknowledged/resolved log groups (`showResolved` ref) -->
-      <label class="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+      <!-- Checkbox controlling visibility of acknowledged/resolved log entries (`showResolved` ref) -->
+      <label v-if="!tracedCall" class="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none">
         <input type="checkbox" v-model="showResolved" class="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500" />
         <span>Show resolved</span>
       </label>
     </div>
 
-    <!-- Total matching log groups indicator -->
+    <!-- Total matching log entries indicator -->
     <div class="text-xs text-slate-500 dark:text-slate-400">Showing: <span class="font-semibold text-slate-900 dark:text-white">{{ filteredItems.length }}</span></div>
   </div>
+
   <!-- Empty state box when no log entries match active filters -->
   <div v-if="filteredItems.length === 0" class="p-10 text-center text-xs text-slate-500 dark:text-slate-400">
     <div class="text-slate-700 dark:text-slate-300 font-semibold text-sm mb-1">No log entries found matching the selected filter</div>
     <p>Try selecting the "All" filter or clearing the text and service search.</p>
   </div>
 
-  <!-- Deduplicated journald log groups table (`filteredItems` computed in systemLogsView.js) -->
+  <!-- Chronological journald log entries table (`paginatedItems` computed in systemLogsView.js) -->
   <div v-else class="overflow-x-auto">
     <table class="w-full text-left border-collapse text-xs">
       <thead>
@@ -66,23 +60,22 @@
           <th class="py-2.5 px-4 font-semibold whitespace-nowrap">Level</th>
           <th class="py-2.5 px-4 font-semibold whitespace-nowrap">{{ $t('Status') }}</th>
           <th class="py-2.5 px-4 font-semibold whitespace-nowrap">{{ $t('Service') }}</th>
-          <th class="py-2.5 px-4 font-semibold whitespace-nowrap">Last event</th>
-          <th class="py-2.5 px-4 font-semibold text-center whitespace-nowrap">{{ $t('Repeats') }}</th>
+          <th class="py-2.5 px-4 font-semibold whitespace-nowrap">{{ $t('Time') }}</th>
           <th class="py-2.5 px-4 font-semibold">Message</th>
         </tr>
       </thead>
       <tbody class="divide-y divide-slate-200/70 dark:divide-slate-800/70">
-        <tr v-for="item in filteredItems" :key="item.id" :class="item.isAcknowledged ? 'opacity-60 bg-slate-50/40 dark:bg-slate-900/30' : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/40'" class="transition-colors align-top">
+        <tr v-for="item in paginatedItems" :key="item.id" :class="item.isAcknowledged ? 'opacity-60 bg-slate-50/40 dark:bg-slate-900/30' : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/40'" class="transition-colors align-top">
           <!-- Column 1: Log severity badge (`ERROR`, `WARN`, `DEBUG`, `INFO`) -->
-          <td class="py-3 px-4 whitespace-nowrap">
+          <td class="py-2.5 px-4 whitespace-nowrap">
             <span v-if="item.level === 'ERROR'" class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800">ERROR</span>
             <span v-else-if="item.level === 'WARN'" class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800">WARN</span>
             <span v-else-if="item.level === 'DEBUG'" class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-300 dark:border-slate-700">DEBUG</span>
             <span v-else class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-sky-100 dark:bg-sky-950/80 text-sky-700 dark:text-sky-300 border border-sky-300 dark:border-sky-800">INFO</span>
           </td>
 
-          <!-- Column 2: Resolution / outage status pill (`Event`, `Resolved`, `Service down`, `Recent failure`, `Auto-recovered`) -->
-          <td class="py-3 px-4 whitespace-nowrap">
+          <!-- Column 2: Resolution / outage status pill -->
+          <td class="py-2.5 px-4 whitespace-nowrap">
             <span v-if="item.level !== 'ERROR'" class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">Event</span>
             <span v-else-if="item.isAcknowledged" class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-400"> {{ $t('Resolved (acknowledged)') }} </span>
             <span v-else-if="item.isServiceDown" class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800"> {{ $t('Service down') }} </span>
@@ -91,18 +84,20 @@
           </td>
 
           <!-- Column 3: Systemd service display label or unit name -->
-          <td class="py-3 px-4 whitespace-nowrap font-mono font-semibold text-slate-800 dark:text-slate-200">{{ item.serviceLabel || item.unit }}</td>
+          <td class="py-2.5 px-4 whitespace-nowrap font-mono font-semibold text-slate-800 dark:text-slate-200">{{ item.serviceLabel || item.unit }}</td>
 
-          <!-- Column 4: Timestamp of the most recent occurrence (`formatTime`) -->
-          <td class="py-3 px-4 whitespace-nowrap font-mono text-slate-600 dark:text-slate-400">{{ formatTime(item.lastSeenIso) }}</td>
+          <!-- Column 4: Event timestamp (`formatTime`) -->
+          <td class="py-2.5 px-4 whitespace-nowrap font-mono text-slate-600 dark:text-slate-400">{{ formatTime(item.lastSeenIso) }}</td>
 
-          <!-- Column 5: Deduplicated event occurrence count -->
-          <td class="py-3 px-4 whitespace-nowrap text-center font-mono font-semibold text-slate-800 dark:text-slate-200">{{ item.count }}</td>
-
-          <!-- Column 6: Full normalized log message -->
-          <td class="py-3 px-4 font-mono text-[11px] text-slate-700 dark:text-slate-300 break-all" v-text="item.message"></td>
+          <!-- Column 5: Full log message (block wrapper preserves multi-line SIP packets in WebKit/Safari) -->
+          <td class="py-2.5 px-4 font-mono text-[11px] text-slate-700 dark:text-slate-300">
+            <div class="whitespace-pre-wrap break-words">{{ item.message }}</div>
+          </td>
         </tr>
       </tbody>
     </table>
   </div>
+
+  <!-- Windowed pagination teleported into global footer -->
+  <table-pagination :total="filteredItems.length" :limit="limit" :offset="offset" :current-count="paginatedItems.length" :loading="loading" @prev-page="prevPage" @next-page="nextPage" @go-to-page="goToPage"></table-pagination>
 </section>

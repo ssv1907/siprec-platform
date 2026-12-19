@@ -35,16 +35,15 @@ async function shutdown(signal) {
   shuttingDown = true
   log.info(`Received signal ${signal}, shutting down Express API...`)
 
-  // Force exit after 3s if keep-alive/SSE sockets do not close cleanly
-  const forceTimer = setTimeout(async () => {
-    await closePool().catch(() => {})
+  // Absolute hard-exit safeguard (3s) so hung DB/SSE handles can never stall systemd restart
+  const hardExitTimer = setTimeout(() => {
     process.exit(0)
   }, 3000)
-  forceTimer.unref()
+  hardExitTimer.unref()
 
   server.close(async () => {
-    clearTimeout(forceTimer)
-    await closePool()
+    await Promise.race([closePool().catch(() => {}), new Promise((resolve) => setTimeout(resolve, 1500))])
+    clearTimeout(hardExitTimer)
     process.exit(0)
   })
   server.closeAllConnections?.()

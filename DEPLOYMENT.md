@@ -406,7 +406,6 @@ cat <<'EOF' > modules.conf     # /opt/ai-engines/freeswitch/modules.conf
 applications/mod_commands
 applications/mod_dptools
 applications/mod_spandsp
-codecs/mod_g711
 codecs/mod_opus
 dialplans/mod_dialplan_xml
 endpoints/mod_sofia
@@ -580,7 +579,6 @@ cat <<XML > "${FS_CONF}/autoload_configs/modules.conf.xml"
       <load module="mod_dialplan_xml"/>
       <load module="mod_commands"/>
       <load module="mod_dptools"/>
-      <load module="mod_g711"/>
       <load module="mod_spandsp"/>
       <load module="mod_opus"/>
       <load module="mod_sndfile"/>

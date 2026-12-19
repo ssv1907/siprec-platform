@@ -10,7 +10,7 @@
  * - `AsrProviderBadge`: Badge distinguishing `'external_gpu'` vs `'local_whisper'` transcription.
  */
 
-import { computed, defineComponent } from 'vue'
+import { computed, defineComponent, onMounted, ref } from 'vue'
 
 /** Dismissible alert banner for success and error feedback messages. */
 export const AlertBanner = defineComponent({
@@ -60,7 +60,7 @@ export const SseStatusBadge = defineComponent({
   `,
 })
 
-/** Reusable windowed table pagination teleported into `#footer-pagination` with direct page jumping and Previous/Next buttons. */
+/** Reusable fixed-width 7-slot windowed table pagination teleported into `#footer-pagination`. */
 export const TablePagination = defineComponent({
   name: 'TablePagination',
   props: {
@@ -72,6 +72,12 @@ export const TablePagination = defineComponent({
   },
   emits: ['prev-page', 'next-page', 'go-to-page'],
   setup(props, { emit }) {
+    const isTargetReady = ref(false)
+
+    onMounted(() => {
+      isTargetReady.value = Boolean(document.getElementById('footer-pagination'))
+    })
+
     const totalPages = computed(() => Math.max(1, Math.ceil((Number(props.total) || 0) / Math.max(1, Number(props.limit) || 1))))
 
     const currentPage = computed(() => Math.min(totalPages.value, Math.floor((Number(props.offset) || 0) / Math.max(1, Number(props.limit) || 1)) + 1))
@@ -83,16 +89,14 @@ export const TablePagination = defineComponent({
         return Array.from({ length: totalP }, (_, i) => i + 1)
       }
 
-      /** @type {Array<number|string>} */
-      const pages = []
-      pages.push(1)
-      if (cur > 3) pages.push('...')
-      const start = Math.max(2, cur - 1)
-      const end = Math.min(totalP - 1, cur + 1)
-      for (let p = start; p <= end; p++) pages.push(p)
-      if (cur < totalP - 2) pages.push('...')
-      pages.push(totalP)
-      return pages
+      // Always keep a fixed 7-slot layout so Previous/Next controls never shift horizontally
+      if (cur <= 4) {
+        return [1, 2, 3, 4, 5, '...', totalP]
+      }
+      if (cur >= totalP - 3) {
+        return [1, '...', totalP - 4, totalP - 3, totalP - 2, totalP - 1, totalP]
+      }
+      return [1, '...', cur - 1, cur, cur + 1, '...', totalP]
     })
 
     function selectPage(/** @type {number|string} */ page) {
@@ -101,6 +105,7 @@ export const TablePagination = defineComponent({
     }
 
     return {
+      isTargetReady,
       totalPages,
       currentPage,
       visiblePages,
@@ -108,11 +113,11 @@ export const TablePagination = defineComponent({
     }
   },
   template: `
-    <teleport to="#footer-pagination">
-      <div v-if="total > limit" class="w-full flex flex-wrap items-center justify-center gap-4 text-xs text-slate-600 dark:text-slate-400">
-        <div class="whitespace-nowrap">{{ $t('Showing') }} <strong class="text-slate-900 dark:text-white">{{ offset + 1 }}–{{ Math.min(offset + currentCount, total) }}</strong> {{ $t('of') }} <strong class="text-slate-900 dark:text-white">{{ total }}</strong></div>
+    <teleport to="#footer-pagination" v-if="isTargetReady && total > limit">
+      <div class="w-full flex flex-wrap items-center justify-center gap-4 text-xs text-slate-600 dark:text-slate-400">
+        <div class="w-44 text-right whitespace-nowrap tabular-nums shrink-0">{{ $t('Showing') }} <strong class="text-slate-900 dark:text-white">{{ offset + 1 }}–{{ Math.min(offset + currentCount, total) }}</strong> {{ $t('of') }} <strong class="text-slate-900 dark:text-white">{{ total }}</strong></div>
 
-        <div class="flex items-center gap-1.5">
+        <div class="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             @click="$emit('prev-page')"
@@ -120,9 +125,9 @@ export const TablePagination = defineComponent({
             class="h-6 px-2.5 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 font-medium text-slate-700 dark:text-slate-200 disabled:opacity-50 transition-colors cursor-pointer"
           >&larr; {{ $t('Previous') }}</button>
 
-          <div class="flex items-center gap-1">
+          <div class="flex items-center gap-1 tabular-nums">
             <template v-for="(p, idx) in visiblePages" :key="idx">
-              <span v-if="p === '...'" class="px-1.5 py-0.5 text-slate-400 select-none">…</span>
+              <span v-if="p === '...'" class="w-8 h-6 inline-flex items-center justify-center text-slate-400 select-none">…</span>
               <button
                 v-else
                 type="button"
@@ -131,7 +136,7 @@ export const TablePagination = defineComponent({
                 :class="p === currentPage
                   ? 'bg-blue-600 text-white border-blue-600 font-semibold shadow-xs'
                   : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 font-medium text-xs transition-colors cursor-pointer disabled:opacity-50'"
-                class="min-w-[26px] h-6 px-1.5 rounded-md border text-xs transition-colors cursor-pointer disabled:opacity-50"
+                class="w-8 h-6 px-1 inline-flex items-center justify-center rounded-md border text-xs transition-colors cursor-pointer disabled:opacity-50"
               >{{ p }}</button>
             </template>
           </div>

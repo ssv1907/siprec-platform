@@ -41,7 +41,7 @@ export const healthStore = reactive({
 
   updateDocumentTitle() {
     if (typeof document === 'undefined') return
-    if (!document.hidden) {
+    if (!document.hidden || authStore.role === 'controller') {
       if (document.title !== BASE_DOCUMENT_TITLE) {
         document.title = BASE_DOCUMENT_TITLE
       }
