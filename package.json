@@ -1,0 +1,14 @@
+{
+  "name": "siprec-platform-root",
+  "version": "3.0.0-beta",
+  "private": true,
+  "description": "SIPREC AI Platform Monorepo Management Scripts",
+  "scripts": {
+    "test": "node tools/audit/run-test.js --all",
+    "test:orphans": "node tools/audit/run-test.js --orphans",
+    "audit:all": "npm audit --prefix backend && npm audit --prefix frontend && npm audit --prefix mailsender && npm audit --prefix tools/audit",
+    "outdated:all": "npm outdated --prefix backend; npm outdated --prefix frontend; npm outdated --prefix mailsender",
+    "update:all": "npm update --prefix backend && npm update --prefix frontend && npm update --prefix mailsender",
+    "install:all": "npm ci --omit=dev --prefix backend && npm ci --omit=dev --prefix frontend && npm ci --omit=dev --prefix mailsender"
+  }
+}

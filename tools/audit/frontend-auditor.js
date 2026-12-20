@@ -28,12 +28,10 @@ const PAIRED_HTML_TAGS = new Set(['div', 'template', 'table', 'thead', 'tbody', 
 function checkHtmlTagBalance(htmlContent, relFilePath) {
   /** @type {string[]} */
   const issues = []
-  let cleaned = htmlContent
-  let prev = ''
-  do {
-    prev = cleaned
-    cleaned = cleaned.replace(/<!--[\s\S]*?-->/g, '').replace(/<%[\s\S]*?%>/g, '')
-  } while (cleaned !== prev)
+  const cleaned = htmlContent
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<%[\s\S]*?%>/g, '')
+    .replace(/<!--|-->|<%|%>/g, '')
 
   const tagRegex = /<\/?([a-zA-Z][a-zA-Z0-9-]*)(?:\s+(?:"[^"]*"|'[^']*'|[^"'<>])*)?(\/?)>/g
   /** @type {string[]} */

@@ -8,7 +8,7 @@
  * and heavy mutations / external CUCM AXL / LLM calls.
  */
 
-import rateLimit from 'express-rate-limit'
+import { rateLimit } from 'express-rate-limit'
 
 /**
  * Strict rate limiter for `POST /api/auth/login` (15 attempts per 5 minutes per IP).

@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "commonjs",
-  "description": "Автономный статический аудитор кода, зависимостей и схемы БД для SIPREC AI Platform",
+  "description": "",
   "scripts": {
     "check": "node run-test.js --all",
     "orphans": "node run-test.js --orphans"
@@ -12,8 +12,6 @@
     "typescript": "^5.8.2"
   },
   "devDependencies": {
-    "@types/node": "latest",
-    "typedoc": "^0.28.20",
-    "typedoc-plugin-mermaid": "^1.12.0"
+    "@types/node": "latest"
   }
 }
