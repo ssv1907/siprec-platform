@@ -5,7 +5,7 @@
   "private": true,
   "description": "Автономный ежедневный почтовый дайджест состояния SIPREC AI Platform (ESM)",
   "dependencies": {
-    "nodemailer": "^6.10.0",
+    "nodemailer": "^10.6.8",
     "pg": "^8.13.1"
   }
 }

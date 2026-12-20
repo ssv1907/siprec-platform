@@ -57,29 +57,33 @@ export const archiveCallsView = defineComponent({
     /** @type {EventSource|null} */
     let eventSource = null
 
-    /** Queries `/api/calls?scope=archive` with active search, filter, sort, and pagination parameters. */
+    /** Queries `POST /api/calls/search` (`scope: 'archive'`) with active search, filter, sort, and pagination parameters. */
     async function loadArchiveCalls() {
       loading.value = true
       errorMessage.value = ''
       try {
-        const params = new URLSearchParams({
+        /** @type {Record<string, any>} */
+        const payload = {
           scope: 'archive',
           sortBy: sortBy.value,
           sortDir: sortDir.value,
-          limit: String(limit.value),
-          offset: String(offset.value),
-        })
+          limit: limit.value,
+          offset: offset.value,
+        }
         if (searchQuery.value) {
-          params.set('q', searchQuery.value)
+          payload.q = searchQuery.value
         }
         if (callTypeFilter.value) {
-          params.set('callType', callTypeFilter.value)
+          payload.callType = callTypeFilter.value
         }
         if (statusFilter.value) {
-          params.set('status', statusFilter.value)
+          payload.status = statusFilter.value
         }
 
-        const data = await apiRequest(`/api/calls?${params.toString()}`)
+        const data = await apiRequest('/api/calls/search', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        })
         items.value = Array.isArray(data.items) ? data.items : []
         total.value = Number(data.total || 0)
       } catch (/** @type {any} */ err) {
@@ -139,7 +143,6 @@ export const archiveCallsView = defineComponent({
       if (sortBy.value !== columnKey) return ''
       return sortDir.value === 'asc' ? '↑' : '↓'
     }
-
     watch(searchQuery, () => {
       if (searchDebounceTimer) {
         clearTimeout(searchDebounceTimer)

@@ -12,6 +12,7 @@ import { Router } from 'express'
 import { config } from '../../core/config.js'
 import { query } from '../../core/db.js'
 import { createLogger } from '../../core/logger.js'
+import { mutationRateLimiter } from '../../core/rateLimit.js'
 import { requireAuth } from '../auth/authMiddleware.js'
 import { countFilteredCalls } from '../calls/callsListQueries.js'
 import { countPendingProcessingJobs } from '../worker/queueQueries.js'
@@ -64,7 +65,7 @@ async function checkHttpEndpoint(baseUrl, paths = ['/health', '/']) {
  * Probes all core subsystems in parallel and returns status flags (`'ok' | 'degraded' | 'down'`),
  * human-readable diagnostics, pending worker job count, and active call count scoped to `req.user`.
  */
-healthRouter.get('/api/health/detailed', requireAuth, async (req, res) => {
+healthRouter.get('/api/health/detailed', mutationRateLimiter, requireAuth, async (req, res) => {
   const services = {
     db: 'down',
     siprec: 'down',

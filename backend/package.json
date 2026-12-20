@@ -17,9 +17,10 @@
     "cors": "^2.8.6",
     "drachtio-srf": "^4.4.49",
     "express": "^5.3.0",
-    "fast-xml-parser": "^4.5.3",
+    "express-rate-limit": "^8.7.6",
+    "fast-xml-parser": "^5.12.1",
     "jose": "^5.9.6",
-    "ldapjs": "^3.0.7",
+    "ldapts": "^9.3.6",
     "modesl": "^1.2.1",
     "pg": "^8.13.1",
     "pgvector": "^0.2.0",
@@ -30,5 +31,8 @@
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.6",
     "typescript": "^7.0.2"
+  },
+  "overrides": {
+    "xml2js": "^0.5.0"
   }
 }

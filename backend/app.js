@@ -12,6 +12,7 @@ import cors from 'cors'
 import express from 'express'
 import { query } from './core/db.js'
 import { createLogger } from './core/logger.js'
+import { readRateLimiter } from './core/rateLimit.js'
 import { auditRouter } from './modules/audit/auditRoutes.js'
 import { healthRouter } from './modules/audit/healthRoutes.js'
 import { systemLogsRouter } from './modules/audit/systemLogsRoutes.js'
@@ -49,7 +50,7 @@ export function createApp() {
   app.use(cors())
   app.use(express.json({ limit: '2mb' }))
 
-  app.get('/api/health', async (_req, res) => {
+  app.get('/api/health', readRateLimiter, async (_req, res) => {
     try {
       await query('SELECT 1')
       return res.json({ status: 'ok', timestamp: new Date().toISOString() })

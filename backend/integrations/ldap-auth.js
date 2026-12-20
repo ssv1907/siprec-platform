@@ -3,13 +3,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * @fileoverview Active Directory (LDAP/LDAPS) authentication and directory lookup module.
+ * @fileoverview Active Directory (LDAP/LDAPS) authentication and directory lookup module (`ldapts`).
  * Performs two-step bind authentication (service account search followed by user bind)
- * and filters out disabled AD accounts via `userAccountControl` bitmask `2`.
+ * using structured `ldapts` filter objects to prevent LDAP filter injection, and filters out
+ * disabled AD accounts via `userAccountControl` bitmask `2`.
  */
 
 import fs from 'node:fs'
-import ldap from 'ldapjs'
+import { AndFilter, Client, EqualityFilter, ExtensibleFilter, InvalidCredentialsError, NotFilter, OrFilter, SubstringFilter } from 'ldapts'
 import { config } from '../core/config.js'
 import { createLogger } from '../core/logger.js'
 
@@ -27,11 +28,45 @@ function getTlsOptions() {
   return { rejectUnauthorized: true }
 }
 
-/** Escapes RFC 4515 special characters (`\`, `*`, `(`, `)`, NUL) to prevent LDAP filter injection. */
-function escapeLdapFilter(value) {
-  return String(value ?? '').replace(/[\\*()\0]/g, (ch) => {
-    const hex = ch.charCodeAt(0).toString(16).padStart(2, '0')
-    return `\\${hex}`
+/**
+ * Builds the base Active Directory filter matching enabled person accounts
+ * (`(&(objectClass=user)(objectCategory=person)(!(userAccountControl:1.2.840.113556.1.4.803:=2)))`).
+ */
+function createEnabledPersonConditions() {
+  return [
+    new EqualityFilter({ attribute: 'objectClass', value: 'user' }),
+    new EqualityFilter({ attribute: 'objectCategory', value: 'person' }),
+    new NotFilter({
+      filter: new ExtensibleFilter({
+        matchType: 'userAccountControl',
+        rule: '1.2.840.113556.1.4.803',
+        value: '2',
+      }),
+    }),
+  ]
+}
+
+/** Builds a structured exact-match LDAP filter across `mail`, `userPrincipalName`, and `sAMAccountName`. */
+function buildExactUserFilter(loginValue) {
+  return new AndFilter({
+    filters: [
+      ...createEnabledPersonConditions(),
+      new OrFilter({
+        filters: [new EqualityFilter({ attribute: 'mail', value: loginValue }), new EqualityFilter({ attribute: 'userPrincipalName', value: loginValue }), new EqualityFilter({ attribute: 'sAMAccountName', value: loginValue })],
+      }),
+    ],
+  })
+}
+
+/** Builds a structured substring LDAP filter across `sAMAccountName`, `displayName`, `cn`, and `mail`. */
+function buildSubstringUserFilter(searchValue) {
+  return new AndFilter({
+    filters: [
+      ...createEnabledPersonConditions(),
+      new OrFilter({
+        filters: [new SubstringFilter({ attribute: 'sAMAccountName', any: [searchValue] }), new SubstringFilter({ attribute: 'displayName', any: [searchValue] }), new SubstringFilter({ attribute: 'cn', any: [searchValue] }), new SubstringFilter({ attribute: 'mail', any: [searchValue] })],
+      }),
+    ],
   })
 }
 
@@ -40,85 +75,57 @@ function createLdapClient() {
     throw new Error('[LDAP] LDAP_URL is not set in /opt/siprec-platform/.env')
   }
 
-  const client = ldap.createClient({
+  return new Client({
     url: config.ldap.url,
     tlsOptions: getTlsOptions(),
     connectTimeout: 8000,
     timeout: 8000,
   })
-
-  // Prevent unhandled 'error' events on socket drops from crashing the Node process
-  client.on('error', (err) => {
-    log.debug(`LDAP client socket error event: ${err.message}`)
-  })
-
-  return client
 }
 
-function safeUnbind(client) {
+async function safeUnbind(client) {
   if (!client) return
   try {
-    client.unbind(() => {})
+    await client.unbind()
   } catch {
     // Ignore errors when closing an already disconnected socket
   }
 }
 
-function bindAsync(client, dn, password) {
-  return new Promise((resolve, reject) => {
-    client.bind(dn, password, (err) => {
-      if (err) return reject(err)
-      resolve(undefined)
-    })
-  })
-}
-
 /** Checks for LDAP result code 49 (`InvalidCredentialsError`). */
 function isInvalidCredentialsError(err) {
   if (!err) return false
-  return err.name === 'InvalidCredentialsError' || err.code === 49
+  return err instanceof InvalidCredentialsError || err.name === 'InvalidCredentialsError' || err.code === 49
 }
 
 /**
- * Searches Active Directory under `baseDn` and normalizes `ldapjs` entry attributes into plain objects.
+ * Searches Active Directory under `baseDn` and normalizes `ldapts` entry attributes into plain objects.
  *
- * @param {import('ldapjs').Client} client
+ * @param {Client} client
  * @param {string} baseDn
- * @param {string} filter
+ * @param {import('ldapts').Filter} filter
  * @param {number} [sizeLimit=2]
  * @returns {Promise<Record<string, any>[]>}
  */
-function searchMatchedUsers(client, baseDn, filter, sizeLimit = 2) {
-  return new Promise((resolve, reject) => {
-    const opts = {
-      scope: 'sub',
-      filter,
-      sizeLimit,
-      attributes: ['distinguishedName', 'sAMAccountName', 'userPrincipalName', 'displayName', 'cn', 'mail', 'department'],
+async function searchMatchedUsers(client, baseDn, filter, sizeLimit = 2) {
+  const { searchEntries } = await client.search(baseDn, {
+    scope: 'sub',
+    filter,
+    sizeLimit,
+    attributes: ['distinguishedName', 'sAMAccountName', 'userPrincipalName', 'displayName', 'cn', 'mail', 'department'],
+  })
+
+  return (searchEntries || []).map((entry) => {
+    /** @type {Record<string, any>} */
+    const obj = {}
+    for (const [key, val] of Object.entries(entry)) {
+      if (key === 'dn') continue
+      obj[key] = Array.isArray(val) ? val : String(val ?? '')
     }
-
-    client.search(baseDn, opts, (err, res) => {
-      if (err) return reject(err)
-
-      /** @type {Record<string, any>[]} */
-      const entries = []
-
-      res.on('searchEntry', (entry) => {
-        /** @type {Record<string, any>} */
-        const obj = {}
-        for (const attr of entry.attributes || []) {
-          obj[attr.type] = attr.values?.length > 1 ? attr.values : attr.values?.at(0) || ''
-        }
-        obj.dn = entry.objectName?.toString() || obj.distinguishedName || ''
-        entries.push(obj)
-      })
-
-      res.on('error', (searchErr) => reject(searchErr))
-      res.on('end', () => resolve(entries))
-    })
+    obj.dn = entry.dn || obj.distinguishedName || ''
+    return obj
   })
 }
-
 /**
  * Authenticates an Active Directory user against `mail`, `userPrincipalName`, or `sAMAccountName`.
  * Binds with the service account first to resolve the user's DN/UPN, then verifies the password via a second bind.
@@ -139,9 +146,7 @@ export async function authenticateAdUser(loginInput, password) {
     return null
   }
 
-  const safeLogin = escapeLdapFilter(trimmedLogin)
-  // Exclude disabled accounts via LDAP_MATCHING_RULE_BIT_AND (1.2.840.113556.1.4.803) for ACCOUNTDISABLE (2)
-  const filter = `(&(objectClass=user)(objectCategory=person)(!(userAccountControl:1.2.840.113556.1.4.803:=2))(|(mail=${safeLogin})(userPrincipalName=${safeLogin})(sAMAccountName=${safeLogin})))`
+  const filter = buildExactUserFilter(trimmedLogin)
 
   log.debug(`Searching for user in AD for "${trimmedLogin}"`)
 
@@ -150,10 +155,10 @@ export async function authenticateAdUser(loginInput, password) {
   let entries = []
 
   try {
-    await bindAsync(serviceClient, config.ldap.bindDn, config.ldap.bindPassword)
+    await serviceClient.bind(config.ldap.bindDn, config.ldap.bindPassword)
     entries = await searchMatchedUsers(serviceClient, config.ldap.baseDn, filter)
   } finally {
-    safeUnbind(serviceClient)
+    await safeUnbind(serviceClient)
   }
 
   const userEntry = entries.at(0)
@@ -171,7 +176,7 @@ export async function authenticateAdUser(loginInput, password) {
   const userClient = createLdapClient()
 
   try {
-    await bindAsync(userClient, bindTarget, password)
+    await userClient.bind(bindTarget, password)
     log.info(`Successful AD authentication: ${userEntry.sAMAccountName || trimmedLogin}`)
   } catch (err) {
     if (isInvalidCredentialsError(err)) {
@@ -181,7 +186,7 @@ export async function authenticateAdUser(loginInput, password) {
 
     throw err
   } finally {
-    safeUnbind(userClient)
+    await safeUnbind(userClient)
   }
 
   return {
@@ -214,16 +219,15 @@ export async function searchAdUsers(queryStr, limit = 15) {
   const trimmed = String(queryStr || '').trim()
   if (trimmed.length < 2) return []
 
-  const safe = escapeLdapFilter(trimmed)
-  const filter = `(&(objectClass=user)(objectCategory=person)(!(userAccountControl:1.2.840.113556.1.4.803:=2))(|(sAMAccountName=*${safe}*)(displayName=*${safe}*)(cn=*${safe}*)(mail=*${safe}*)))`
+  const filter = buildSubstringUserFilter(trimmed)
 
   const serviceClient = createLdapClient()
   try {
-    await bindAsync(serviceClient, config.ldap.bindDn, config.ldap.bindPassword)
+    await serviceClient.bind(config.ldap.bindDn, config.ldap.bindPassword)
     const entries = await searchMatchedUsers(serviceClient, config.ldap.baseDn, filter, limit)
     return entries.filter((e) => e.sAMAccountName || e.mail).map(mapAdEntry)
   } finally {
-    safeUnbind(serviceClient)
+    await safeUnbind(serviceClient)
   }
 }
 
@@ -237,17 +241,16 @@ export async function lookupAdUser(loginInput) {
   const trimmed = String(loginInput || '').trim()
   if (!trimmed) return null
 
-  const safe = escapeLdapFilter(trimmed)
-  const filter = `(&(objectClass=user)(objectCategory=person)(!(userAccountControl:1.2.840.113556.1.4.803:=2))(|(mail=${safe})(userPrincipalName=${safe})(sAMAccountName=${safe})))`
+  const filter = buildExactUserFilter(trimmed)
 
   const serviceClient = createLdapClient()
   try {
-    await bindAsync(serviceClient, config.ldap.bindDn, config.ldap.bindPassword)
+    await serviceClient.bind(config.ldap.bindDn, config.ldap.bindPassword)
     const entries = await searchMatchedUsers(serviceClient, config.ldap.baseDn, filter, 2)
     const matched = entries.at(0)
     if (entries.length !== 1 || !matched?.dn) return null
     return mapAdEntry(matched)
   } finally {
-    safeUnbind(serviceClient)
+    await safeUnbind(serviceClient)
   }
 }

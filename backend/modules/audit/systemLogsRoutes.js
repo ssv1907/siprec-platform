@@ -8,6 +8,7 @@
  */
 
 import { Router } from 'express'
+import { mutationRateLimiter, readRateLimiter } from '../../core/rateLimit.js'
 import { requireAuth, requireRole } from '../auth/authMiddleware.js'
 import { traceCallSystemLogs } from './callTraceService.js'
 import { acknowledgeAllSystemErrors, collectSystemErrorLogs } from './systemLogsService.js'
@@ -28,7 +29,7 @@ function attachQueryToken(req, _res, next) {
  * `GET /api/system/error-logs`
  * Returns the latest snapshot of unacknowledged system/journal error logs (admin only).
  */
-systemLogsRouter.get('/api/system/error-logs', requireAuth, requireRole('admin'), async (req, res, next) => {
+systemLogsRouter.get('/api/system/error-logs', mutationRateLimiter, requireAuth, requireRole('admin'), async (req, res, next) => {
   try {
     const forceRefresh = req.query.refresh === '1'
     const snapshot = await collectSystemErrorLogs({ forceRefresh })
@@ -42,7 +43,7 @@ systemLogsRouter.get('/api/system/error-logs', requireAuth, requireRole('admin')
  * `GET /api/system/error-logs/stream`
  * Real-time Server-Sent Events (SSE) stream pushing live `journalctl -f` log entries and service states.
  */
-systemLogsRouter.get('/api/system/error-logs/stream', attachQueryToken, requireAuth, requireRole('admin'), (req, res) => {
+systemLogsRouter.get('/api/system/error-logs/stream', readRateLimiter, attachQueryToken, requireAuth, requireRole('admin'), (req, res) => {
   res.setHeader('Content-Type', 'text/event-stream; charset=utf-8')
   res.setHeader('Cache-Control', 'no-cache, no-transform')
   res.setHeader('Connection', 'keep-alive')
@@ -70,7 +71,7 @@ systemLogsRouter.get('/api/system/error-logs/stream', attachQueryToken, requireA
  * `GET /api/system/error-logs/call/:callId`
  * Collects chronological, non-deduplicated journald logs for a specific call ID across all services.
  */
-systemLogsRouter.get('/api/system/error-logs/call/:callId', requireAuth, requireRole('admin'), async (req, res, next) => {
+systemLogsRouter.get('/api/system/error-logs/call/:callId', mutationRateLimiter, requireAuth, requireRole('admin'), async (req, res, next) => {
   try {
     const callId = Number(req.params.callId)
     if (!Number.isInteger(callId) || callId <= 0) {
@@ -90,7 +91,7 @@ systemLogsRouter.get('/api/system/error-logs/call/:callId', requireAuth, require
  * `POST /api/system/error-logs/acknowledge`
  * Marks all current system error logs as acknowledged by the authenticated admin and returns the updated snapshot.
  */
-systemLogsRouter.post('/api/system/error-logs/acknowledge', requireAuth, requireRole('admin'), async (req, res, next) => {
+systemLogsRouter.post('/api/system/error-logs/acknowledge', mutationRateLimiter, requireAuth, requireRole('admin'), async (req, res, next) => {
   try {
     const snapshot = await acknowledgeAllSystemErrors(req.user)
     return res.json(snapshot)
@@ -98,3 +99,5 @@ systemLogsRouter.post('/api/system/error-logs/acknowledge', requireAuth, require
     return next(err)
   }
 })
+
+

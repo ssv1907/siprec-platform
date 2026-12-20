@@ -9,6 +9,7 @@
  */
 
 import { Router } from 'express'
+import { mutationRateLimiter, readRateLimiter } from '../../core/rateLimit.js'
 import { getRollingEnrollmentSettings, saveRollingEnrollmentSettings, setEmployeeEndpointsRecording, startEmployeeRollingEnrollment, stopEmployeeRollingEnrollment } from '../../sources/cucm/rollingEnrollmentService.js'
 import { requireAuth, requireRole } from '../auth/authMiddleware.js'
 import { findVoiceprintDuplicates, mergeEmployeeProfiles } from '../biometrics/voiceprintMergeService.js'
@@ -29,7 +30,7 @@ const ALLOWED_SORT_DIRS = new Set(['asc', 'desc'])
  * Returns a paginated, sorted employee list with endpoints, assignment metadata, voiceprint quality,
  * and active departments, filtered by query params and scoped to `req.user` ACL.
  */
-employeesRouter.get('/api/employees', requireAuth, async (req, res, next) => {
+employeesRouter.get('/api/employees', readRateLimiter, requireAuth, async (req, res, next) => {
   try {
     const search = typeof req.query?.q === 'string' ? req.query.q.trim() : ''
     const statusFilter = typeof req.query?.status === 'string' ? req.query.status.trim() : ''
@@ -84,7 +85,7 @@ employeesRouter.get('/api/employees', requireAuth, async (req, res, next) => {
  * `GET /api/employees/controllers`
  * Lists active controllers assignable by the authenticated supervisor or administrator.
  */
-employeesRouter.get('/api/employees/controllers', requireAuth, requireRole('admin', 'supervisor'), async (req, res, next) => {
+employeesRouter.get('/api/employees/controllers', readRateLimiter, requireAuth, requireRole('admin', 'supervisor'), async (req, res, next) => {
   try {
     const controllers = await listAssignableControllers(req.user)
     return res.json({ controllers })
@@ -97,7 +98,7 @@ employeesRouter.get('/api/employees/controllers', requireAuth, requireRole('admi
  * `POST /api/employees/endpoints/assign`
  * Assigns or unassigns (`controllerId: null`) CUCM recording endpoints to a controller.
  */
-employeesRouter.post('/api/employees/endpoints/assign', requireAuth, requireRole('admin', 'supervisor'), async (req, res, next) => {
+employeesRouter.post('/api/employees/endpoints/assign', mutationRateLimiter, requireAuth, requireRole('admin', 'supervisor'), async (req, res, next) => {
   try {
     const { endpointIds, controllerId = null } = req.body || {}
     if (!Array.isArray(endpointIds) || endpointIds.length === 0) {
@@ -118,12 +119,11 @@ employeesRouter.post('/api/employees/endpoints/assign', requireAuth, requireRole
     return next(err)
   }
 })
-
 /**
  * `GET /api/cucm/recording-profiles`
  * Fetches CUCM recording profiles via AXL along with active endpoint counts (admin or supervisor).
  */
-employeesRouter.get('/api/cucm/recording-profiles', requireAuth, requireRole('admin', 'supervisor'), async (_req, res, next) => {
+employeesRouter.get('/api/cucm/recording-profiles', mutationRateLimiter, requireAuth, requireRole('admin', 'supervisor'), async (_req, res, next) => {
   try {
     const profiles = await getCucmRecordingProfiles()
     return res.json({ profiles })
@@ -136,7 +136,7 @@ employeesRouter.get('/api/cucm/recording-profiles', requireAuth, requireRole('ad
  * `GET /api/employees/auto-enrollment`
  * Returns current automated Rolling Enrollment scheduler settings (admin or supervisor).
  */
-employeesRouter.get('/api/employees/auto-enrollment', requireAuth, requireRole('admin', 'supervisor'), async (_req, res, next) => {
+employeesRouter.get('/api/employees/auto-enrollment', readRateLimiter, requireAuth, requireRole('admin', 'supervisor'), async (_req, res, next) => {
   try {
     const settings = await getRollingEnrollmentSettings()
     return res.json(settings)
@@ -149,7 +149,7 @@ employeesRouter.get('/api/employees/auto-enrollment', requireAuth, requireRole('
  * `PUT /api/employees/auto-enrollment`
  * Updates automated Rolling Enrollment scheduler settings and writes an audit event (admin only).
  */
-employeesRouter.put('/api/employees/auto-enrollment', requireAuth, requireRole('admin'), async (req, res, next) => {
+employeesRouter.put('/api/employees/auto-enrollment', mutationRateLimiter, requireAuth, requireRole('admin'), async (req, res, next) => {
   try {
     const updated = await saveRollingEnrollmentSettings({
       settings: req.body || {},
@@ -167,7 +167,7 @@ employeesRouter.put('/api/employees/auto-enrollment', requireAuth, requireRole('
  * `POST /api/employees/:id/recording`
  * Enables or disables permanent call recording on selected (or all active) CUCM endpoints for an employee (admin or supervisor).
  */
-employeesRouter.post('/api/employees/:id/recording', requireAuth, requireRole('admin', 'supervisor'), async (req, res, next) => {
+employeesRouter.post('/api/employees/:id/recording', mutationRateLimiter, requireAuth, requireRole('admin', 'supervisor'), async (req, res, next) => {
   try {
     const employeeId = Number(req.params.id)
     if (!Number.isInteger(employeeId) || employeeId <= 0) {
@@ -205,7 +205,7 @@ employeesRouter.post('/api/employees/:id/recording', requireAuth, requireRole('a
  * `POST /api/employees/:id/enroll/start`
  * Temporarily enables CUCM call recording on an employee's lines to begin Rolling Enrollment (admin only).
  */
-employeesRouter.post('/api/employees/:id/enroll/start', requireAuth, requireRole('admin'), async (req, res, next) => {
+employeesRouter.post('/api/employees/:id/enroll/start', mutationRateLimiter, requireAuth, requireRole('admin'), async (req, res, next) => {
   try {
     const employeeId = Number(req.params.id)
     if (!Number.isInteger(employeeId) || employeeId <= 0) {
@@ -239,7 +239,7 @@ employeesRouter.post('/api/employees/:id/enroll/start', requireAuth, requireRole
  * `POST /api/employees/:id/enroll/stop`
  * Cancels active Rolling Enrollment and restores original CUCM recording settings on overridden endpoints (admin only).
  */
-employeesRouter.post('/api/employees/:id/enroll/stop', requireAuth, requireRole('admin'), async (req, res, next) => {
+employeesRouter.post('/api/employees/:id/enroll/stop', mutationRateLimiter, requireAuth, requireRole('admin'), async (req, res, next) => {
   try {
     const employeeId = Number(req.params.id)
     if (!Number.isInteger(employeeId) || employeeId <= 0) {
@@ -263,7 +263,7 @@ employeesRouter.post('/api/employees/:id/enroll/stop', requireAuth, requireRole(
  * `GET /api/employees/duplicates`
  * Lists pairs of active enrolled employees with highly similar voiceprints (`>= 0.90`).
  */
-employeesRouter.get('/api/employees/duplicates', requireAuth, requireRole('admin', 'supervisor'), async (_req, res, next) => {
+employeesRouter.get('/api/employees/duplicates', mutationRateLimiter, requireAuth, requireRole('admin', 'supervisor'), async (_req, res, next) => {
   try {
     const duplicates = await findVoiceprintDuplicates()
     return res.json({ duplicates })
@@ -276,7 +276,7 @@ employeesRouter.get('/api/employees/duplicates', requireAuth, requireRole('admin
  * `POST /api/employees/merge`
  * Merges `sourceEmployeeId` into `targetEmployeeId`, combining voiceprints, call history, and endpoints.
  */
-employeesRouter.post('/api/employees/merge', requireAuth, requireRole('admin', 'supervisor'), async (req, res, next) => {
+employeesRouter.post('/api/employees/merge', mutationRateLimiter, requireAuth, requireRole('admin', 'supervisor'), async (req, res, next) => {
   try {
     const sourceEmployeeId = Number(req.body?.sourceEmployeeId)
     const targetEmployeeId = Number(req.body?.targetEmployeeId)

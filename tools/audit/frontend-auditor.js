@@ -28,7 +28,13 @@ const PAIRED_HTML_TAGS = new Set(['div', 'template', 'table', 'thead', 'tbody', 
 function checkHtmlTagBalance(htmlContent, relFilePath) {
   /** @type {string[]} */
   const issues = []
-  const cleaned = htmlContent.replace(/<!--[\s\S]*?-->/g, '').replace(/<%[\s\S]*?%>/g, '')
+  let cleaned = htmlContent
+  let prev = ''
+  do {
+    prev = cleaned
+    cleaned = cleaned.replace(/<!--[\s\S]*?-->/g, '').replace(/<%[\s\S]*?%>/g, '')
+  } while (cleaned !== prev)
+
   const tagRegex = /<\/?([a-zA-Z][a-zA-Z0-9-]*)(?:\s+(?:"[^"]*"|'[^']*'|[^"'<>])*)?(\/?)>/g
   /** @type {string[]} */
   const stack = []
@@ -119,7 +125,6 @@ async function listHtmlFiles(dirPath) {
   }
   return files
 }
-
 /**
  * Traverses the frontend ESM dependency graph starting at `entryJsPath` and flags broken relative imports.
  *

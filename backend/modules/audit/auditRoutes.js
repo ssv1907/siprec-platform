@@ -8,8 +8,9 @@
  */
 
 import { Router } from 'express'
-import { requireAuth, requireRole } from '../auth/authMiddleware.js'
 import { query } from '../../core/db.js'
+import { readRateLimiter } from '../../core/rateLimit.js'
+import { requireAuth, requireRole } from '../auth/authMiddleware.js'
 
 /** Express router for `/api/audit-logs`. */
 export const auditRouter = Router()
@@ -25,7 +26,7 @@ export const auditRouter = Router()
  *
  * Response JSON: `{ logs: Object[], total: number, limit: number, offset: number }`
  */
-auditRouter.get('/api/audit-logs', requireAuth, requireRole('admin', 'controller'), async (req, res, next) => {
+auditRouter.get('/api/audit-logs', readRateLimiter, requireAuth, requireRole('admin', 'controller'), async (req, res, next) => {
   try {
     const limit = Math.min(200, Math.max(1, Number(req.query?.limit || 100)))
     const offset = Math.max(0, Number(req.query?.offset || 0))

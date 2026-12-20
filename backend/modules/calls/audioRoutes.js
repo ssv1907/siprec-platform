@@ -10,6 +10,7 @@
 
 import { Router } from 'express'
 import { logAudit } from '../../core/audit.js'
+import { audioRateLimiter } from '../../core/rateLimit.js'
 import { requireAudioAuth } from '../auth/authMiddleware.js'
 import { resolveExistingAudioPath, streamAudioResponse } from './audioStream.js'
 import { getCallAudioPaths } from './callsService.js'
@@ -22,7 +23,7 @@ export const audioRouter = Router()
  * Streams the call recording with HTTP `Range` support (accepts Bearer header or `?token=` query param).
  * Logs `calls.audio_played` once when playback begins (`Range` starting at byte 0).
  */
-audioRouter.get('/api/calls/:id/audio', requireAudioAuth, async (req, res, next) => {
+audioRouter.get('/api/calls/:id/audio', audioRateLimiter, requireAudioAuth, async (req, res, next) => {
   try {
     const callId = Number(req.params.id)
     if (!Number.isInteger(callId) || callId <= 0) {
