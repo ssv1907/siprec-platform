@@ -21,10 +21,12 @@ setproxy() {
   export HTTPS_PROXY="$https_proxy"
   export no_proxy="localhost,127.0.0.1"
   export NO_PROXY="$no_proxy"
+  echo "proxy on"
 }
 
 noproxy() {
   unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY no_proxy NO_PROXY
+  echo "proxy off"
 }
 EOF
 
